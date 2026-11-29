@@ -141,6 +141,7 @@ fraud-engine/
     engine/           types, features, rules, scoring (no input or output)
     store/            storage trait with Garnet, Postgres and in memory versions
     server/           axum API, authentication, analyst page
+    ../web/           Next.js analyst page, talks to the API from its own server only
     tools/            generator, dataset converters, replay and load runner
   training/           Python: model training and ONNX export
   config/             rule weights and thresholds
@@ -235,7 +236,7 @@ Odd behavior rule, money based metrics, running several engine instances, a moni
 ## 15. Open questions
 
 1. When Garnet is unreachable, the engine answers with status 503 and the payment system chooses whether to approve or block. (Solved for now)
-2. Is the analyst page served by the engine or built as a separate Next.js app?
+2. The analyst page built as a separate Next.js app, done.
 3. How do the machine learning score and the rules combine: a blend, or separate signals?
 4. The final field list for `TransactionEvent`.
 5. How many transactions each user has in dataset 1.
