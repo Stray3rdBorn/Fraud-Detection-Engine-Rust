@@ -17,5 +17,6 @@ mod state;
 pub use config::Config;
 pub use engine::Engine;
 pub use event::{AccountEvent, AccountEventKind, Decision, Outcome, TransactionEvent};
+pub use geo::{cities, distance_km};
 pub use hash::id_hash;
 pub use state::{Entities, EntityState, UserState};

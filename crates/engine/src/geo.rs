@@ -154,6 +154,12 @@ const ALIASES: &[(&str, &str)] = &[
     ("Jaipurhat", "Joypurhat"),
 ];
 
+// every city with its coordinates, for tools that need to pick places.
+pub fn cities() -> &'static [(&'static str, f64, f64)] {
+    // the table itself.
+    CITIES
+}
+
 // finds the coordinates of a city, the match ignores upper and lower case and accepts other spellings.
 pub fn lookup(name: &str) -> Option<(f64, f64)> {
     // an other spelling is replaced by the name used in the table, any other name stays as it is.
