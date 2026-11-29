@@ -154,12 +154,12 @@ The `engine` crate never touches the network or the disk, so every rule can be t
 
 Each piece of data has one owner, so two copies never go out of sync.
 
-| Where             | What |
-| ----------------- | ---- |
+| Where             | What                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Garnet            | Per user state (counters, running statistics, known devices, last city, login failures, password change time, first seen time), device and IP links with a 7 day expiry, blocklist and allowlist |
-| Garnet, event key | The decision made for each event id, kept for 10 minutes, so a retried request gets the same answer and is not counted twice |
-| Postgres          | Every decision with its reasons, cases, analyst verdicts. A case is opened for every review or block decision. |
-| Rust memory       | Rules, config, the city table, the model |
+| Garnet, event key | The decision made for each event id, kept for 10 minutes, so a retried request gets the same answer and is not counted twice                                                                     |
+| Postgres          | Every decision with its reasons, cases, analyst verdicts. A case is opened for every review or block decision.                                                                                   |
+| Rust memory       | Rules, config, the city table, the model                                                                                                                                                         |
 
 Garnet holds a user's whole state together, so a decision costs two network calls: one read and one write.
 
@@ -167,13 +167,16 @@ Garnet holds a user's whole state together, so a decision costs two network call
 
 Every endpoint except `GET /health` needs the header `x-api-key`. Input is validated, bodies are limited to 4 KB, each request has a 2 second limit, and at most 1024 requests run at once.
 
-| Endpoint                      | Purpose                                    |
-| ----------------------------- | ------------------------------------------ |
-| `POST /v1/evaluate`           | Decide one transaction                     |
-| `POST /v1/account-events`     | Record a failed login or a password change |
-| `GET /v1/cases`               | List flagged cases for analysts            |
-| `POST /v1/cases/{id}/verdict` | Mark a case as fraud or a false alarm      |
-| `GET /health`                 | Liveness check                             |
+| Endpoint                      | Purpose                                               |
+| ----------------------------- | ----------------------------------------------------- |
+| `POST /v1/evaluate`           | Decide one transaction                                |
+| `POST /v1/account-events`     | Record a failed login or a password change            |
+| `POST /v1/auth/login`         | Check a username and password, return a session token |
+| `POST /v1/auth/logout`        | End a session                                         |
+| `GET /v1/auth/me`             | Tell who is logged in                                 |
+| `GET /v1/cases`               | List flagged cases for analysts                       |
+| `POST /v1/cases/{id}/verdict` | Mark a case as fraud or a false alarm                 |
+| `GET /health`                 | Liveness check                                        |
 
 A fraud verdict blocks the account, device and IP for 30 days. A false alarm verdict lowers the account's score by 30 points for 7 days and never overrides a block. Both durations and the 30 points are settings. Until the analyst login exists, the case routes use the same API key as the other routes.
 
