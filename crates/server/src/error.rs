@@ -19,6 +19,12 @@ pub enum ApiError {
     NotFound,
     // the store failed or the request took too long.
     Unavailable,
+    // no valid analyst session came with the request.
+    LoginRequired,
+    // the username or the password is wrong, the message never says which.
+    BadLogin,
+    // the analyst is logged in but the role does not allow this.
+    Forbidden,
 }
 
 impl IntoResponse for ApiError {
@@ -27,6 +33,9 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             ApiError::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "Missing or wrong API key."),
+            ApiError::LoginRequired => (StatusCode::UNAUTHORIZED, "login required"),
+            ApiError::BadLogin => (StatusCode::UNAUTHORIZED, "wrong username or password"),
+            ApiError::Forbidden => (StatusCode::FORBIDDEN, "this role may not do that"),
             ApiError::NotFound => (StatusCode::NOT_FOUND, "case not found or already closed"),
             ApiError::Busy => (
                 StatusCode::SERVICE_UNAVAILABLE,
