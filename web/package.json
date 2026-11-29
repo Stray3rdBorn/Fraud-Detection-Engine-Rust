@@ -1,0 +1,6 @@
+{
+  "devDependencies": {
+    "pg": "^8.23.1",
+    "playwright": "^1.65.1"
+  }
+}
