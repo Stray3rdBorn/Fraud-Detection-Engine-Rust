@@ -43,9 +43,15 @@ mod validate;
 mod recorder;
 // the cases list and the verdicts.
 mod cases;
+// the password hashing, the session tokens and the command that creates analysts.
+mod accounts;
+// the login, the logout and the check of who is logged in.
+mod session;
 
 // largest request body accepted, in bytes, a real transaction is well under one kilobyte.
 const MAX_BODY_BYTES: usize = 4096;
+// logins that may hash a password at the same time, hashing uses a lot of memory.
+const MAX_HASHES: usize = 4;
 
 // everything the handlers share, the store, the engine, the locks and the limits.
 struct AppState<S> {
@@ -59,8 +65,12 @@ struct AppState<S> {
     permits: Semaphore,
     // the decision log, empty when no Postgres address is set.
     recorder: Option<Recorder>,
-        // the database for cases and verdicts, empty when no Postgres address is set.
+    // the database for cases and verdicts, empty when no Postgres address is set.
     db: Option<Postgres>,
+    // the places for password checks, a login takes one.
+    hash_permits: Semaphore,
+    // a hash that no password matches, checked when a username does not exist so the answer takes equally long.
+    dummy_hash: String,
     // the startup settings, including the API key.
     settings: Settings,
 }
@@ -196,6 +206,8 @@ fn router<S: Store>(
         permits,
         recorder,
         db,
+        hash_permits: Semaphore::new(MAX_HASHES),
+        dummy_hash: accounts::hash_password("a password that nobody has").unwrap_or_default(),
         settings,
     });
     // the routes that need the API key.
@@ -206,11 +218,19 @@ fn router<S: Store>(
         .route("/v1/account-events", post(account_event_handler::<S>));
     // the analyst routes, they need the database.
     if has_db {
-        // GET /v1/cases lists open cases.
+        
+        // POST /v1/auth/login starts a session.
         protected = protected
+            .route("/v1/auth/login", post(session::login::<S>))
+            // POST /v1/auth/logout ends a session.
+            .route("/v1/auth/logout", post(session::logout::<S>))
+            // GET /v1/auth/me tells who is logged in.
+            .route("/v1/auth/me", get(session::me))
+            // GET /v1/cases lists open cases.
             .route("/v1/cases", get(cases::list::<S>))
             // POST /v1/cases/{case_id}/verdict marks a case as fraud or a false alarm.
             .route("/v1/cases/{case_id}/verdict", post(cases::verdict::<S>));
+        
     }
     // the layers apply to every route above.
     let protected = protected
@@ -238,6 +258,20 @@ fn fail(message: &str) -> ! {
 // starts the async runtime and runs the server.
 #[tokio::main]
 async fn main() {
+        // a command on the command line runs and exits instead of starting the server.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // the only command so far creates an analyst.
+    if args.first().map(String::as_str) == Some("add-analyst") {
+        // run it and report a problem in plain words.
+        if let Err(error) = accounts::add_analyst(&args[1..]).await {
+            // tell the operator.
+            eprintln!("{error}");
+            // stop with an error code.
+            std::process::exit(1);
+        }
+        // done.
+        return;
+    }
     // read the startup settings, a missing or weak key stops the server.
     let settings = Settings::from_env().unwrap_or_else(|error| fail(&error));
     // read the rule settings, a bad file stops the server.
@@ -327,6 +361,8 @@ pub(crate) mod testing {
             permits: Semaphore::new(1),
             recorder: None,
             db: None,
+            hash_permits: Semaphore::new(1),
+            dummy_hash: String::new(),
             settings: Settings {
                 api_key: "k".repeat(16),
                 bind: "127.0.0.1:0".parse().unwrap(),

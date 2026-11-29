@@ -1,5 +1,5 @@
 // the shared state, the time limit helper and the clock of the server.
-use crate::{AppState, error::ApiError, unix_now, validate, within};
+use crate::{AppState, error::ApiError, session::Analyst, unix_now, validate, within};
 // pieces for reading the path and the query, and for the JSON body and answer.
 use axum::{
     Json,
@@ -68,6 +68,8 @@ fn database<S>(app: &AppState<S>) -> Result<&Postgres, ApiError> {
 pub async fn list<S: Store>(
     // the shared application state.
     State(app): State<Arc<AppState<S>>>,
+    // any logged in analyst may read the cases.
+    _analyst: Analyst,
     // the query parameters.
     Query(params): Query<ListParams>,
 ) -> Result<Json<Vec<CaseRow>>, ApiError> {
@@ -143,6 +145,7 @@ async fn record_verdict<S: Store>(
     db: &Postgres,
     case_id: i64,
     request: &VerdictRequest,
+    analyst_id: i64,
 ) -> Result<(), ApiError> {
     // a missing or closed case ends here.
     let target = db.case_target(case_id).await?.ok_or(ApiError::NotFound)?;
@@ -150,7 +153,12 @@ async fn record_verdict<S: Store>(
     apply_verdict(app, &target, request.verdict, unix_now()).await?;
     // closing stores the verdict, false means another verdict closed the case in the meantime.
     if !db
-        .close_case(case_id, request.verdict.as_str(), request.note.as_deref())
+        .close_case(
+            case_id,
+            request.verdict.as_str(),
+            request.note.as_deref(),
+            analyst_id,
+        )
         .await?
     {
         // report it like a missing case.
@@ -164,11 +172,15 @@ async fn record_verdict<S: Store>(
 pub async fn verdict<S: Store>(
     // the shared application state.
     State(app): State<Arc<AppState<S>>>,
+    // the logged in analyst.
+    analyst: Analyst,
     // the case number from the path.
     Path(case_id): Path<i64>,
     // the verdict, parsed from the JSON body.
     Json(request): Json<VerdictRequest>,
 ) -> Result<StatusCode, ApiError> {
+    // only the analyst role may give verdicts, a viewer is stopped here.
+    analyst.require_decide()?;
     // the database.
     let db = database(&app)?;
     // refuse a bad note before any work is done.
@@ -176,7 +188,7 @@ pub async fn verdict<S: Store>(
     // do the work within the time limit.
     within(
         app.settings.request_timeout,
-        record_verdict(&app, db, case_id, &request),
+        record_verdict(&app, db, case_id, &request, analyst.id)
     )
     .await?;
     // nothing to return.
