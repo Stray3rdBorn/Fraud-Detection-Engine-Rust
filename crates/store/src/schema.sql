@@ -1,3 +1,6 @@
+-- one program at a time creates the tables, the lock is released when this file has run.
+SELECT pg_advisory_xact_lock(727274);
+
 -- every decision the engine made, one row per transaction.
 CREATE TABLE IF NOT EXISTS decisions (
     event_id   text PRIMARY KEY,
@@ -36,3 +39,23 @@ CREATE TABLE IF NOT EXISTS verdicts (
     note       text,
     decided_at timestamptz NOT NULL DEFAULT now()
 );
+
+
+-- the people who may open the analyst page, the password is stored only as a salted hash.
+CREATE TABLE IF NOT EXISTS analysts (
+    analyst_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username      text NOT NULL UNIQUE,
+    password_hash text NOT NULL,
+    role          text NOT NULL CHECK (role IN ('viewer', 'analyst')),
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- logins that are still valid, only a hash of the session token is stored, so a leaked table cannot be used to log in.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash bytea PRIMARY KEY,
+    analyst_id bigint NOT NULL REFERENCES analysts (analyst_id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+);
+
+-- records who gave each verdict, a column added to the table above.
+ALTER TABLE verdicts ADD COLUMN IF NOT EXISTS analyst_id bigint REFERENCES analysts (analyst_id);

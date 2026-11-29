@@ -13,7 +13,7 @@ mod pg;
 // make both versions available as store::Name.
 pub use garnet::GarnetStore;
 pub use memory::InMemoryStore;
-pub use pg::{CaseRow, CaseTarget, DecisionRecord, Postgres};
+pub use pg::{AnalystInfo, AnalystLogin, CaseRow, CaseTarget, DecisionRecord, Postgres};
 
 // everything that can go wrong when a store is used.
 #[derive(Debug, thiserror::Error)]

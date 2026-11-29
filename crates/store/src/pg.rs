@@ -77,6 +77,26 @@ pub struct CaseTarget {
     pub ip: String,
 }
 
+// what a login attempt needs to know about an analyst.
+pub struct AnalystLogin {
+    // the analyst's number.
+    pub analyst_id: i64,
+    // the stored password hash.
+    pub password_hash: String,
+    // viewer or analyst.
+    pub role: String,
+}
+
+// who is behind a valid session.
+pub struct AnalystInfo {
+    // the analyst's number.
+    pub analyst_id: i64,
+    // the name shown on the page.
+    pub username: String,
+    // viewer or analyst.
+    pub role: String,
+}
+
 // the Postgres version, it keeps decisions and cases for analysts and audits.
 #[derive(Clone)]
 pub struct Postgres {
@@ -231,12 +251,106 @@ impl Postgres {
         }))
     }
 
-    // closes an open case and stores the verdict in one statement, false means the case was missing or already closed.
+        // adds an analyst, false means the username is taken.
+    pub async fn create_analyst(
+        &self,
+        username: &str,
+        password_hash: &str,
+        role: &str,
+    ) -> Result<bool, StoreError> {
+        // a taken username is skipped instead of failing.
+        let done = sqlx::query(
+            "INSERT INTO analysts (username, password_hash, role) VALUES ($1, $2, $3)
+             ON CONFLICT (username) DO NOTHING",
+        )
+        .bind(username)
+        .bind(password_hash)
+        .bind(role)
+        .execute(&self.pool)
+        .await?;
+        // one inserted row means the analyst is new.
+        Ok(done.rows_affected() == 1)
+    }
+
+    // finds an analyst by name for a login attempt.
+    pub async fn analyst_by_name(&self, username: &str) -> Result<Option<AnalystLogin>, StoreError> {
+        // one row at most, the username is unique.
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT analyst_id, password_hash, role FROM analysts WHERE username = $1",
+        )
+        .bind(username)
+        .fetch_optional(&self.pool)
+        .await?;
+        // name the columns.
+        Ok(row.map(|(analyst_id, password_hash, role)| AnalystLogin {
+            analyst_id,
+            password_hash,
+            role,
+        }))
+    }
+
+    // stores a new session that lasts the given number of seconds, and removes sessions that have ended.
+    pub async fn create_session(
+        &self,
+        analyst_id: i64,
+        token_hash: &[u8],
+        seconds: i64,
+    ) -> Result<(), StoreError> {
+        // old sessions are removed here, so the table never grows without limit.
+        sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
+            .execute(&self.pool)
+            .await?;
+        // the new session, the end time is computed by the database clock.
+        sqlx::query(
+            "INSERT INTO sessions (token_hash, analyst_id, expires_at)
+             VALUES ($1, $2, now() + $3::float8 * interval '1 second')",
+        )
+        .bind(token_hash)
+        .bind(analyst_id)
+        .bind(seconds as f64)
+        .execute(&self.pool)
+        .await?;
+        // done.
+        Ok(())
+    }
+
+    // finds who is behind a session token hash, nothing comes back for an unknown or ended session.
+    pub async fn session_analyst(&self, token_hash: &[u8]) -> Result<Option<AnalystInfo>, StoreError> {
+        // one row at most.
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT a.analyst_id, a.username, a.role
+             FROM sessions s JOIN analysts a USING (analyst_id)
+             WHERE s.token_hash = $1 AND s.expires_at > now()",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+        // name the columns.
+        Ok(row.map(|(analyst_id, username, role)| AnalystInfo {
+            analyst_id,
+            username,
+            role,
+        }))
+    }
+
+    // ends a session, an unknown token is ignored.
+    pub async fn delete_session(&self, token_hash: &[u8]) -> Result<(), StoreError> {
+        // remove the row.
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+            .bind(token_hash)
+            .execute(&self.pool)
+            .await?;
+        // done.
+        Ok(())
+    }
+
+    // closes an open case and stores the verdict with its author in one statement, false means the case was missing or already closed.
     pub async fn close_case(
         &self,
         case_id: i64,
         verdict: &str,
         note: Option<&str>,
+        analyst_id: i64,
     ) -> Result<bool, StoreError> {
         // the update and the insert share one statement, so a case is never closed without its verdict.
         let done = sqlx::query(
@@ -245,12 +359,13 @@ impl Postgres {
                  WHERE case_id = $1 AND status = 'open'
                  RETURNING case_id
              )
-             INSERT INTO verdicts (case_id, verdict, note)
-             SELECT case_id, $2, $3 FROM closed",
+             INSERT INTO verdicts (case_id, verdict, note, analyst_id)
+             SELECT case_id, $2, $3, $4 FROM closed",
         )
         .bind(case_id)
         .bind(verdict)
         .bind(note)
+        .bind(analyst_id)
         .execute(&self.pool)
         .await?;
         // one inserted row means this call closed the case.
