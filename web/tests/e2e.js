@@ -4,10 +4,10 @@ const { chromium, request } = require("playwright");
 // database client, used to seed and to check what the page stored.
 const { Client } = require("pg");
 
-// address of the web app, the dev server uses 3000 so the web app is started on 3200 when the engine owns 3000.
+// address of the web app, the dev server uses 3001 so the web app is started on 3200 when the engine owns 3001.
 const BASE = process.env.E2E_BASE || "http://localhost:3200";
 // address of the engine.
-const ENGINE = process.env.E2E_ENGINE || "http://127.0.0.1:3000";
+const ENGINE = process.env.E2E_ENGINE || "http://127.0.0.1:3001";
 // the engine key and the database address come from the same variables the engine uses.
 const { API_KEY, DATABASE_URL } = process.env;
 // the two accounts made with the add-analyst command.
