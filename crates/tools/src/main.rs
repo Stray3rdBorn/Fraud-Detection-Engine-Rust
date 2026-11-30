@@ -1,20 +1,16 @@
-// the generator itself.
+// the generator, the dataset converters and the file writing.
+mod convert;
 mod generate;
-// the seeded random numbers.
+mod output;
 mod rng;
 
-// reading arguments, creating the file and writing fast.
-use std::{
-    env,
-    fs::File,
-    io::{BufWriter, Write},
-    process::ExitCode,
-};
+// reading arguments and exit codes.
+use std::{env, process::ExitCode};
 
 // how to call the program.
-const USAGE: &str = "usage: tools <output file> [--seed N] [--users N] [--attacks N]";
+const USAGE: &str = "usage:\n  tools generate <output file> [--seed N] [--users N] [--attacks N]\n  tools ds1 <Fraud_Data.csv> <output file>\n  tools ds2 <bank csv> <output file>";
 
-// runs the generator and turns a failure into an exit code.
+// runs the command and turns a failure into an exit code.
 fn main() -> ExitCode {
     // run and look at the result.
     match run() {
@@ -30,10 +26,27 @@ fn main() -> ExitCode {
     }
 }
 
-// reads the arguments, generates and writes the file.
+// picks the command and runs it.
 fn run() -> Result<(), String> {
     // the arguments after the program name.
-    let mut args = env::args().skip(1);
+    let args: Vec<String> = env::args().skip(1).collect();
+    // the first one is the command.
+    match args.first().map(String::as_str) {
+        // the generator.
+        Some("generate") => generate_command(&args[1..]),
+        // dataset 1.
+        Some("ds1") => convert_command(&args[1..], convert::ds1),
+        // dataset 2.
+        Some("ds2") => convert_command(&args[1..], convert::ds2),
+        // nothing or something unknown.
+        _ => Err(USAGE.to_string()),
+    }
+}
+
+// builds the fake data set.
+fn generate_command(args: &[String]) -> Result<(), String> {
+    // the arguments after the command.
+    let mut args = args.iter();
     // the first one is the output file.
     let path = args.next().ok_or(USAGE)?;
     // the defaults match dataset.md: 40,000 honest users and 500 cases per attack.
@@ -60,26 +73,41 @@ fn run() -> Result<(), String> {
     }
     // build the data.
     let lines = generate::generate(&settings);
-    // create the file.
-    let file = File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
-    // buffered, so each line is not a separate write to the disk.
-    let mut out = BufWriter::new(file);
-    // one JSON object per line.
-    for line in &lines {
-        // the object.
-        serde_json::to_writer(&mut out, line).map_err(|e| format!("cannot write {path}: {e}"))?;
-        // the line break.
-        out.write_all(b"\n")
-            .map_err(|e| format!("cannot write {path}: {e}"))?;
-    }
-    // push the rest of the buffer to the disk.
-    out.flush()
-        .map_err(|e| format!("cannot write {path}: {e}"))?;
+    // write the file.
+    output::write(path, &lines)?;
     // the counts per label.
-    for (label, count) in generate::summary(&lines) {
-        // one line each.
-        println!("{label}: {count}");
+    output::print_summary(&lines);
+    // done.
+    Ok(())
+}
+
+// converts one dataset file and prints what happened.
+fn convert_command(
+    args: &[String],
+    convert: fn(&str) -> Result<convert::Converted, String>,
+) -> Result<(), String> {
+    // the input file and the output file.
+    let [input, path] = args else {
+        return Err(USAGE.to_string());
+    };
+    // convert.
+    let (lines, report) = convert(input)?;
+    // write the file.
+    output::write(path, &lines)?;
+    // how many rows were read and written.
+    println!("rows read: {}, lines written: {}", report.read, lines.len());
+    // the refused rows with their reasons.
+    for (reason, count) in &report.rejected {
+        // one line per reason.
+        println!("refused: {reason}: {count}");
     }
+    // the facts about the data.
+    for note in &report.notes {
+        // one line each.
+        println!("note: {note}");
+    }
+    // the counts per label.
+    output::print_summary(&lines);
     // done.
     Ok(())
 }
