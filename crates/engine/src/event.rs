@@ -60,9 +60,9 @@ impl Outcome {
     pub fn as_str(self) -> &'static str {
         // one word per outcome.
         match self {
-            Outcome::Allow => "Allow",
-            Outcome::Review => "Review",
-            Outcome::Block => "Block",
+            Outcome::Allow => "allow",
+            Outcome::Review => "review",
+            Outcome::Block => "block",
         }
     }
 }
