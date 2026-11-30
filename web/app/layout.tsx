@@ -1,7 +1,7 @@
 // the type of the page parts that are passed in.
 import type { ReactNode } from "react";
 // the styles of the whole app.
-import "./globals.css";
+import "./global.css";
 
 // the title shown in the browser tab.
 export const metadata = { title: "Fraud analyst page" };
