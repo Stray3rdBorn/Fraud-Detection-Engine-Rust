@@ -65,7 +65,7 @@ fn parse_env(text: &str) -> HashMap<String, String> {
         .collect()
 }
 
-// finds a setting, a real environment variable wins over the .env file in the folder the server starts from.
+// finds a setting, a real environment variable wins over the workspace .env file.
 pub fn env_var(name: &str) -> Option<String> {
     // the real environment first.
     std::env::var(name).ok().or_else(|| {
@@ -73,7 +73,8 @@ pub fn env_var(name: &str) -> Option<String> {
         FILE_VARS
             .get_or_init(|| {
                 // read and parse.
-                std::fs::read_to_string(".env")
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env");
+                std::fs::read_to_string(path)
                     .map(|text| parse_env(&text))
                     .unwrap_or_default()
             })

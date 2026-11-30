@@ -102,7 +102,7 @@ pub async fn add_analyst(args: &[String]) -> Result<(), String> {
     // the role must be a known word.
     let role = Role::parse(role).ok_or("role must be viewer or analyst")?;
     // the database address comes from the environment, like when the server runs.
-    let url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL must be set")?;
+    let url = crate::settings::env_var("DATABASE_URL").ok_or("DATABASE_URL must be set")?;
     // the password is typed without showing it on the screen.
     let password = rpassword::prompt_password("Password: ").map_err(|error| error.to_string())?;
     // length check.
