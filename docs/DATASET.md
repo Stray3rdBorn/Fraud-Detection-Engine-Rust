@@ -136,8 +136,10 @@ I measure the engine twice, as a plain function call and through the HTTP API. I
 
 ## Open items
 
-1. The `user_id` repeat count in dataset 1.
-2. The final `TransactionEvent` field list.
+1. Whether to add machine learning, now, after day 10, or not at all.
+2. Whether to add an account age rule based on the gap between signup and purchase. It needs the signup time on every event.
+3. The `user_id` repeat count in dataset 1. Answered: every one of the 151,112 users appears exactly once (137,956 distinct devices, 143,510 distinct IPs), so dataset 1 serves only the account age, linked accounts and device and IP velocity rules.
+4. The final `TransactionEvent` field list.
 
 ## Security notes
 
