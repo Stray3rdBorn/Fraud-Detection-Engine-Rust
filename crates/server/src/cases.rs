@@ -188,7 +188,7 @@ pub async fn verdict<S: Store>(
     // do the work within the time limit.
     within(
         app.settings.request_timeout,
-        record_verdict(&app, db, case_id, &request, analyst.id)
+        record_verdict(&app, db, case_id, &request, analyst.id),
     )
     .await?;
     // nothing to return.
@@ -228,7 +228,9 @@ mod tests {
         // the transaction the case is about.
         decide(&app, &event("e1")).await.unwrap();
         // the analyst says fraud.
-        apply_verdict(&app, &target(), Verdict::Fraud, NOW).await.unwrap();
+        apply_verdict(&app, &target(), Verdict::Fraud, NOW)
+            .await
+            .unwrap();
         // the same account is blocked now.
         let same = decide(&app, &event("e2")).await.unwrap();
         // the block outcome and the reason.
@@ -253,16 +255,34 @@ mod tests {
         // the transaction the case is about.
         decide(&app, &event("e1")).await.unwrap();
         // the analyst says false alarm.
-        apply_verdict(&app, &target(), Verdict::FalseAlarm, NOW).await.unwrap();
+        apply_verdict(&app, &target(), Verdict::FalseAlarm, NOW)
+            .await
+            .unwrap();
         // the next transaction carries the allowlist line.
         let cleared = decide(&app, &event("e2")).await.unwrap();
         // check.
         assert!(cleared.reasons.iter().any(|r| r.starts_with("allowlist")));
         // the entry is stored with an end time.
-        assert!(app.store.get_user("u1").await.unwrap().allowed_until.is_some());
+        assert!(
+            app.store
+                .get_user("u1")
+                .await
+                .unwrap()
+                .allowed_until
+                .is_some()
+        );
         // a fraud verdict afterwards removes the entry.
-        apply_verdict(&app, &target(), Verdict::Fraud, NOW).await.unwrap();
+        apply_verdict(&app, &target(), Verdict::Fraud, NOW)
+            .await
+            .unwrap();
         // gone.
-        assert!(app.store.get_user("u1").await.unwrap().allowed_until.is_none());
+        assert!(
+            app.store
+                .get_user("u1")
+                .await
+                .unwrap()
+                .allowed_until
+                .is_none()
+        );
     }
 }

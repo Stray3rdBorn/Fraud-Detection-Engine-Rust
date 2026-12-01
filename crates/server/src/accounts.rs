@@ -49,9 +49,9 @@ impl Role {
 pub fn username_ok(name: &str) -> bool {
     // length first, then every character.
     (3..=32).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_'))
+        && name.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
+        })
 }
 
 // turns a password into a salted hash that is safe to store, the salt is random and part of the text.
@@ -97,7 +97,10 @@ pub async fn add_analyst(args: &[String]) -> Result<(), String> {
     // the username must be a simple name.
     if !username_ok(username) {
         // say what is allowed.
-        return Err("username must be 3 to 32 characters: a to z, 0 to 9, dot, dash, underscore".to_string());
+        return Err(
+            "username must be 3 to 32 characters: a to z, 0 to 9, dot, dash, underscore"
+                .to_string(),
+        );
     }
     // the role must be a known word.
     let role = Role::parse(role).ok_or("role must be viewer or analyst")?;
@@ -108,10 +111,13 @@ pub async fn add_analyst(args: &[String]) -> Result<(), String> {
     // length check.
     if !(MIN_PASSWORD..=MAX_PASSWORD).contains(&password.len()) {
         // say what is allowed.
-        return Err(format!("password must have {MIN_PASSWORD} to {MAX_PASSWORD} characters"));
+        return Err(format!(
+            "password must have {MIN_PASSWORD} to {MAX_PASSWORD} characters"
+        ));
     }
     // typing it twice catches typing mistakes.
-    let again = rpassword::prompt_password("Repeat the password: ").map_err(|error| error.to_string())?;
+    let again =
+        rpassword::prompt_password("Repeat the password: ").map_err(|error| error.to_string())?;
     // both must match.
     if again != password {
         // the passwords differ.

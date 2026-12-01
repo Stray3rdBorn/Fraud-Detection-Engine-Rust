@@ -249,7 +249,7 @@ mod tests {
         assert!(account(&late, NOW, Some(300)).is_err());
     }
 
-        // a note is optional, but when present it must be short text.
+    // a note is optional, but when present it must be short text.
     #[test]
     fn a_note_is_checked() {
         // no note.

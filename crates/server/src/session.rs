@@ -134,15 +134,17 @@ pub async fn login<S: Store>(
     })
     .await?;
     // an unknown name is checked against a fake hash, so the answer takes as long as for a real name.
-    let stored = found
-        .as_ref()
-        .map_or_else(|| app.dummy_hash.clone(), |analyst| analyst.password_hash.clone());
+    let stored = found.as_ref().map_or_else(
+        || app.dummy_hash.clone(),
+        |analyst| analyst.password_hash.clone(),
+    );
     // the password check is slow on purpose, so it runs on a thread that may block.
     let password = request.password;
     // a crashed check counts as a wrong password.
-    let matches = tokio::task::spawn_blocking(move || accounts::verify_password(&password, &stored))
-        .await
-        .unwrap_or(false);
+    let matches =
+        tokio::task::spawn_blocking(move || accounts::verify_password(&password, &stored))
+            .await
+            .unwrap_or(false);
     // only a known analyst with the right password gets through, and a known role.
     let analyst = found
         .filter(|_| matches)

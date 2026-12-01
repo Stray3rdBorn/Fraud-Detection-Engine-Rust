@@ -211,14 +211,13 @@ fn router<S: Store>(
         settings,
     });
     // the routes that need the API key.
-        let mut protected = Router::new()
+    let mut protected = Router::new()
         // POST /v1/evaluate decides one transaction.
         .route("/v1/evaluate", post(evaluate_handler::<S>))
         // POST /v1/account-events records a failed login or a password change.
         .route("/v1/account-events", post(account_event_handler::<S>));
     // the analyst routes, they need the database.
     if has_db {
-        
         // POST /v1/auth/login starts a session.
         protected = protected
             .route("/v1/auth/login", post(session::login::<S>))
@@ -230,7 +229,6 @@ fn router<S: Store>(
             .route("/v1/cases", get(cases::list::<S>))
             // POST /v1/cases/{case_id}/verdict marks a case as fraud or a false alarm.
             .route("/v1/cases/{case_id}/verdict", post(cases::verdict::<S>));
-        
     }
     // the layers apply to every route above.
     let protected = protected
@@ -258,7 +256,7 @@ fn fail(message: &str) -> ! {
 // starts the async runtime and runs the server.
 #[tokio::main]
 async fn main() {
-        // a command on the command line runs and exits instead of starting the server.
+    // a command on the command line runs and exits instead of starting the server.
     let args: Vec<String> = std::env::args().skip(1).collect();
     // the only command so far creates an analyst.
     if args.first().map(String::as_str) == Some("add-analyst") {
@@ -285,25 +283,26 @@ async fn main() {
         None => println!("rule settings: defaults"),
     }
     // the decision log, connect once at startup, a wrong address or password stops the server right away.
-        // the database, connect once at startup, a wrong address or password stops the server right away.
-    let db = match &settings.database_url {
-        // the address can hold a password and is never printed.
-        Some(url) => {
-            // tell the operator.
-            println!("database: Postgres, decisions, cases and verdicts are stored");
-            // connect and create the tables.
-            Some(Postgres::connect(url).await.unwrap_or_else(|error| {
-                fail(&format!("could not connect to Postgres: {error}"))
-            }))
-        }
-        // no address means no log and no case routes.
-        None => {
-            // tell the operator.
-            println!("database: off, decisions, cases and verdicts are not stored");
-            // nothing to connect.
-            None
-        }
-    };
+    // the database, connect once at startup, a wrong address or password stops the server right away.
+    let db =
+        match &settings.database_url {
+            // the address can hold a password and is never printed.
+            Some(url) => {
+                // tell the operator.
+                println!("database: Postgres, decisions, cases and verdicts are stored");
+                // connect and create the tables.
+                Some(Postgres::connect(url).await.unwrap_or_else(|error| {
+                    fail(&format!("could not connect to Postgres: {error}"))
+                }))
+            }
+            // no address means no log and no case routes.
+            None => {
+                // tell the operator.
+                println!("database: off, decisions, cases and verdicts are not stored");
+                // nothing to connect.
+                None
+            }
+        };
     // the writing task for the decision log, a clone of the database handle shares the same connections.
     let recorder = db.clone().map(Recorder::start);
     // the address and the store address are needed after the settings move into the router.
@@ -324,7 +323,7 @@ async fn main() {
                 settings,
                 config,
                 recorder,
-                db
+                db,
             )
         }
         // no address means development mode.

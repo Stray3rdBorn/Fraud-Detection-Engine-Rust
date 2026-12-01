@@ -251,7 +251,7 @@ impl Postgres {
         }))
     }
 
-        // adds an analyst, false means the username is taken.
+    // adds an analyst, false means the username is taken.
     pub async fn create_analyst(
         &self,
         username: &str,
@@ -273,7 +273,10 @@ impl Postgres {
     }
 
     // finds an analyst by name for a login attempt.
-    pub async fn analyst_by_name(&self, username: &str) -> Result<Option<AnalystLogin>, StoreError> {
+    pub async fn analyst_by_name(
+        &self,
+        username: &str,
+    ) -> Result<Option<AnalystLogin>, StoreError> {
         // one row at most, the username is unique.
         let row: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT analyst_id, password_hash, role FROM analysts WHERE username = $1",
@@ -315,7 +318,10 @@ impl Postgres {
     }
 
     // finds who is behind a session token hash, nothing comes back for an unknown or ended session.
-    pub async fn session_analyst(&self, token_hash: &[u8]) -> Result<Option<AnalystInfo>, StoreError> {
+    pub async fn session_analyst(
+        &self,
+        token_hash: &[u8],
+    ) -> Result<Option<AnalystInfo>, StoreError> {
         // one row at most.
         let row: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT a.analyst_id, a.username, a.role
