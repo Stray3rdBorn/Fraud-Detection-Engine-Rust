@@ -34,7 +34,7 @@ fn percent(part: usize, whole: usize) -> f64 {
 }
 
 // the value at a percentile of a sorted list, an empty list gives zero.
-fn percentile(sorted: &[u64], p: usize) -> u64 {
+pub fn percentile(sorted: &[u64], p: usize) -> u64 {
     // the position, never past the last item.
     sorted
         .get((sorted.len() * p / 100).min(sorted.len().saturating_sub(1)))

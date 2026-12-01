@@ -23,7 +23,7 @@ pub const RULES: [&str; 9] = [
 // one line of a JSON Lines file as the replay reads it.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Input {
+pub enum Input {
     // an entry on the blocklist before the replay starts.
     SeedBlock {
         entity: String,
