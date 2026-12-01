@@ -1,0 +1,35 @@
+# optional setup for people who have Docker, not needed when Postgres and Garnet are installed natively.
+services:
+  # the database for decisions, cases, verdicts and analysts.
+  postgres:
+    image: postgres:18
+    environment:
+      # the password comes from the shell, the file stops with a message when it is missing.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: fraud
+    ports:
+      # reachable from this computer only.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # keeps the data when the container is removed.
+      - fraud-pgdata:/var/lib/postgresql
+
+  # the fast state store for per user, device and IP history.
+  garnet:
+    image: ghcr.io/microsoft/garnet
+    # password login is required, the bind address is the whole container because the port below limits access.
+    command:
+      [
+        "--auth",
+        "Password",
+        "--password",
+        "${GARNET_PASSWORD:?set GARNET_PASSWORD}",
+        "--bind",
+        "0.0.0.0",
+      ]
+    ports:
+      # reachable from this computer only.
+      - "127.0.0.1:6379:6380"
+
+volumes:
+  fraud-pgdata:

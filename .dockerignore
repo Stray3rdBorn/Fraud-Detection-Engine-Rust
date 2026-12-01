@@ -1,0 +1,10 @@
+# compiled files, rebuilt inside the image.
+target
+# downloaded datasets and generated files.
+data
+# secrets stay out of the image.
+.env
+# the web app has its own setup.
+web
+# repository history.
+.git
