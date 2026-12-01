@@ -246,7 +246,11 @@ fn ds1_line(row: Ds1Row, number: usize) -> Result<Vec<Line>, &'static str> {
         city: None,
     };
     // one line.
-    Ok(vec![Line::Transaction { label, event }])
+    Ok(vec![Line::Transaction {
+        label,
+        case: None,
+        event,
+    }])
 }
 
 // converts dataset 1 from any source of CSV text.
@@ -357,6 +361,7 @@ fn ds2_from<R: Read>(reader: csv::Reader<R>) -> Converted {
         // the payment, no signup time exists in this data.
         lines.push(Line::Transaction {
             label: "ds2_honest",
+            case: None,
             event: TransactionEvent {
                 event_id: row.transaction_id,
                 user_id: row.account_id,
