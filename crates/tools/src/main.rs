@@ -1,14 +1,16 @@
-// the generator, the dataset converters and the file writing.
+// the generator, the dataset converters, the replay with its report and the file writing.
 mod convert;
 mod generate;
 mod output;
+mod replay;
+mod report;
 mod rng;
 
 // reading arguments and exit codes.
 use std::{env, process::ExitCode};
 
 // how to call the program.
-const USAGE: &str = "usage:\n  tools generate <output file> [--seed N] [--users N] [--attacks N]\n  tools ds1 <Fraud_Data.csv> <output file>\n  tools ds2 <bank csv> <output file>";
+const USAGE: &str = "usage:\n  tools generate <output file> [--seed N] [--users N] [--attacks N]\n  tools ds1 <Fraud_Data.csv> <output file>\n  tools ds2 <bank csv> <output file>\n  tools replay <file.jsonl>... [--exclude label,label]";
 
 // runs the command and turns a failure into an exit code.
 fn main() -> ExitCode {
@@ -38,6 +40,8 @@ fn run() -> Result<(), String> {
         Some("ds1") => convert_command(&args[1..], convert::ds1),
         // dataset 2.
         Some("ds2") => convert_command(&args[1..], convert::ds2),
+        // the replay and its report.
+        Some("replay") => replay_command(&args[1..]),
         // nothing or something unknown.
         _ => Err(USAGE.to_string()),
     }
@@ -108,6 +112,53 @@ fn convert_command(
     }
     // the counts per label.
     output::print_summary(&lines);
+    // done.
+    Ok(())
+}
+
+// replays every file through a fresh engine and prints one report per file and a coverage table.
+fn replay_command(args: &[String]) -> Result<(), String> {
+    // the files and the labels to leave out.
+    let mut files = Vec::new();
+    // labels left out of the attack side.
+    let mut options = report::Options {
+        exclude: Vec::new(),
+    };
+    // go through the arguments.
+    let mut args = args.iter();
+    // one at a time.
+    while let Some(arg) = args.next() {
+        // the exclude flag takes a comma separated list.
+        if arg == "--exclude" {
+            // the list.
+            let list = args.next().ok_or(USAGE)?;
+            // split it.
+            options.exclude = list.split(',').map(str::to_string).collect();
+        } else {
+            // anything else is a file.
+            files.push(arg.clone());
+        }
+    }
+    // at least one file.
+    if files.is_empty() {
+        // nothing to do.
+        return Err(USAGE.to_string());
+    }
+    // the coverage of every file.
+    let mut coverage = Vec::new();
+    // one replay per file, each with a fresh engine state.
+    for path in files {
+        // open the file.
+        let file = std::fs::File::open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        // replay it.
+        let replay = replay::replay(std::io::BufReader::new(file))?;
+        // print the report and keep the rule counts.
+        let counts = report::print(&path, &replay, &options);
+        // keep them for the combined table.
+        coverage.push((path, counts));
+    }
+    // the combined table.
+    report::print_coverage(&coverage);
     // done.
     Ok(())
 }
