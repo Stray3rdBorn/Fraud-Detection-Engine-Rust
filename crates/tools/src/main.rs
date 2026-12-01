@@ -1,6 +1,7 @@
 // the generator, the dataset converters, the replay with its report and the file writing.
 mod convert;
 mod generate;
+mod load;
 mod output;
 mod replay;
 mod report;
@@ -10,7 +11,7 @@ mod rng;
 use std::{env, process::ExitCode};
 
 // how to call the program.
-const USAGE: &str = "usage:\n  tools generate <output file> [--seed N] [--users N] [--attacks N]\n  tools ds1 <Fraud_Data.csv> <output file>\n  tools ds2 <bank csv> <output file>\n  tools replay <file.jsonl>... [--exclude label,label]";
+const USAGE: &str = "usage:\n  tools generate <output file> [--seed N] [--users N] [--attacks N]\n  tools ds1 <Fraud_Data.csv> <output file>\n  tools ds2 <bank csv> <output file>\n  tools replay <file.jsonl>... [--exclude label,label] \n  tools load <file.jsonl> [--url http://127.0.0.1:3001] [--events N] [--connections N] [--rate N] [--allow-remote]";
 
 // runs the command and turns a failure into an exit code.
 fn main() -> ExitCode {
@@ -42,6 +43,8 @@ fn run() -> Result<(), String> {
         Some("ds2") => convert_command(&args[1..], convert::ds2),
         // the replay and its report.
         Some("replay") => replay_command(&args[1..]),
+        // the HTTP load test.
+        Some("load") => load_command(&args[1..]),
         // nothing or something unknown.
         _ => Err(USAGE.to_string()),
     }
@@ -161,4 +164,47 @@ fn replay_command(args: &[String]) -> Result<(), String> {
     report::print_coverage(&coverage);
     // done.
     Ok(())
+}
+
+// sends the events of a file to a running engine and prints the speed.
+fn load_command(args: &[String]) -> Result<(), String> {
+    // the file comes first.
+    let mut args = args.iter();
+    // the path of the events.
+    let path = args.next().ok_or(USAGE)?;
+    // the defaults, the engine of this project listens on 3001 and the plan is 3 million requests.
+    let mut options = load::Options {
+        url: "http://127.0.0.1:3001".to_string(),
+        events: 3_000_000,
+        connections: 64,
+        rate: None,
+        allow_remote: false,
+    };
+    // go through the flags.
+    while let Some(flag) = args.next() {
+        // flags without a value.
+        if flag == "--allow-remote" {
+            options.allow_remote = true;
+            continue;
+        }
+        // every other flag has a value.
+        let value = args.next().ok_or(USAGE)?;
+        // a number where one is needed.
+        let number = || {
+            value
+                .parse::<u64>()
+                .map_err(|_| format!("{flag} needs a whole number"))
+        };
+        match flag.as_str() {
+            "--url" => options.url = value.clone(),
+            "--events" => options.events = number()? as usize,
+            "--connections" => options.connections = number()? as usize,
+            "--rate" => options.rate = Some(number()?),
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    // the load test needs an async runtime.
+    tokio::runtime::Runtime::new()
+        .map_err(|e| e.to_string())?
+        .block_on(load::run(path, options))
 }
