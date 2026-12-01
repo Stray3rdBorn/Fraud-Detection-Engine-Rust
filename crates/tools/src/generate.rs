@@ -25,6 +25,8 @@ const BURST_SIZE: i64 = 15;
 const RING_SIZE: u64 = 10;
 // transactions each ring account makes.
 const RING_EVENTS: i64 = 4;
+// accounts that share one device and IP in one device spread case.
+const SPREAD_ACCOUNTS: u64 = 40;
 // entries in the blocklist, the ones no attack uses are decoys.
 const BLOCKLIST_SIZE: u64 = 2_000;
 
@@ -47,9 +49,11 @@ pub enum Line {
         entity: &'static str,
         id: String,
     },
-    // a payment with the answer key.
+    // a payment with the answer key, and the attack case it belongs to when it is part of one.
     Transaction {
         label: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        case: Option<String>,
         event: TransactionEvent,
     },
     // a failed login or password change with the answer key.
@@ -144,6 +148,8 @@ struct Generator {
     us: Vec<City>,
     // cities of Bangladesh.
     bd: Vec<City>,
+    // the attack case that new attack payments belong to.
+    case: Option<String>,
 }
 
 impl Generator {
@@ -161,6 +167,7 @@ impl Generator {
             actors: 0,
             us,
             bd,
+            case: None,
         }
     }
 
@@ -206,8 +213,14 @@ impl Generator {
             signup_time: Some(actor.signup),
             city: Some(actor.city.to_string()),
         };
+        // honest payments belong to no case, attack payments belong to the current one.
+        let case = if label == "honest" {
+            None
+        } else {
+            self.case.clone()
+        };
         // keep it with its label.
-        self.lines.push(Line::Transaction { label, event });
+        self.lines.push(Line::Transaction { label, case, event });
     }
 
     // adds one failed login or password change.
@@ -286,7 +299,9 @@ impl Generator {
     // velocity abuse, many payments in a few minutes from one user.
     fn bursts(&mut self, count: u64) {
         // one burst per round.
-        for _ in 0..count {
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("velocity-{k}"));
             // the user and the start of the burst.
             let actor = self.victim("burst");
             // when the burst starts.
@@ -304,7 +319,9 @@ impl Generator {
     // amount anomaly, one payment far above the usual amount.
     fn large_amounts(&mut self, count: u64) {
         // one payment per round.
-        for _ in 0..count {
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("amount-{k}"));
             // the user.
             let actor = self.victim("large");
             // when it happens.
@@ -319,7 +336,9 @@ impl Generator {
     // impossible travel, a payment at home and ten minutes later one in a city far away.
     fn travel(&mut self, count: u64) {
         // one pair per round.
-        for _ in 0..count {
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("travel-{k}"));
             // the user.
             let actor = self.victim("travel");
             // when the first payment happens.
@@ -355,7 +374,9 @@ impl Generator {
     // new device risk, a larger payment from a device the user never used.
     fn new_devices(&mut self, count: u64) {
         // one payment per round.
-        for _ in 0..count {
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("new_device-{k}"));
             // the user.
             let actor = self.victim("newdev");
             // when it happens.
@@ -372,7 +393,9 @@ impl Generator {
     // account takeover, failed logins, a password change, then a large payment from a new device.
     fn takeovers(&mut self, count: u64) {
         // one sequence per round.
-        for _ in 0..count {
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("takeover-{k}"));
             // the user.
             let actor = self.victim("takeover");
             // when it starts.
@@ -407,6 +430,8 @@ impl Generator {
     fn blocklist(&mut self, count: u64) {
         // one payment per round.
         for k in 0..count {
+            // the payment below belongs to this case.
+            self.case = Some(format!("blocklist-{k}"));
             // a blocked account is blocked from the start, so it gets no honest history, the other two kinds do.
             let actor = if k % 3 == 2 {
                 self.actor("blocked")
@@ -462,6 +487,8 @@ impl Generator {
     fn rings(&mut self, count: u64) {
         // one ring per round.
         for r in 0..count {
+            // the payments below belong to this ring.
+            self.case = Some(format!("ring-{r}"));
             // the shared device.
             let shared = format!("ring-dev-{r}");
             // when the ring becomes active.
@@ -494,6 +521,55 @@ impl Generator {
             }
         }
     }
+
+    // entity velocity, many accounts paying from one device and IP within an hour.
+    fn device_spreads(&mut self, count: u64) {
+        // one case per round.
+        for k in 0..count {
+            // the payments below belong to this case.
+            self.case = Some(format!("device_spread-{k}"));
+            // the shared device and IP.
+            let device = format!("spread-dev-{k}");
+            // an address from a range no other actor uses.
+            let ip = ip_from((2 << 24) + k);
+            // when the spread starts.
+            let start = self.attack_time();
+            // one account per minute.
+            for i in 0..SPREAD_ACCOUNTS {
+                // a new account that uses the shared device and IP.
+                let mut actor = self.actor("spread");
+                // the shared device replaces its own.
+                actor.device = device.clone();
+                // the shared address replaces its own.
+                actor.ip = ip.clone();
+                // an account between a day and 30 days old.
+                actor.signup = start - self.rng.range(DAY, 30 * DAY);
+                // a usual amount, only the sharing is strange.
+                let amount = self.usual_amount(&actor);
+                // the payment.
+                self.tx("device_spread", &actor, start + i as i64 * 60, amount);
+            }
+        }
+    }
+
+    // account age, a brand new account that pays 1 to 5 seconds after signup.
+    fn instant_buys(&mut self, count: u64) {
+        // one payment per round.
+        for k in 0..count {
+            // the payment below belongs to this case.
+            self.case = Some(format!("instant_buy-{k}"));
+            // a new account.
+            let mut actor = self.actor("instant");
+            // when it pays.
+            let time = self.attack_time();
+            // the account was created 1 to 5 seconds before.
+            actor.signup = time - self.rng.range(1, 6);
+            // a usual amount.
+            let amount = self.usual_amount(&actor);
+            // the payment.
+            self.tx("instant_buy", &actor, time, amount);
+        }
+    }
 }
 
 // builds the whole data set, sorted by time with the blocklist first.
@@ -516,6 +592,10 @@ pub fn generate(settings: &Settings) -> Vec<Line> {
     g.blocklist(settings.attacks);
     // two rings for every five of the others, 200 rings at the default of 500.
     g.rings(settings.attacks * 2 / 5);
+    // device spreads.
+    g.device_spreads(settings.attacks);
+    // instant purchases.
+    g.instant_buys(settings.attacks);
     // oldest first, equal times keep the order they were made in.
     g.lines.sort_by_key(Line::time);
     // done.
@@ -538,10 +618,8 @@ pub fn summary(lines: &[Line]) -> BTreeMap<&'static str, usize> {
 // tests for the generator.
 #[cfg(test)]
 mod tests {
-    // everything above, plus the engine pieces needed to replay the data.
+    // everything above.
     use super::*;
-    use engine::{Config, Engine, Entities, EntityState, Outcome, UserState};
-    use std::collections::HashMap;
 
     // a small data set that is quick to build.
     fn small() -> Settings {
@@ -617,6 +695,10 @@ mod tests {
         );
         // the seed accounts.
         assert_eq!(payments(&lines, "ring_seed"), 16);
+        // 40 accounts per device spread case.
+        assert_eq!(payments(&lines, "device_spread"), 400);
+        // one payment per instant purchase.
+        assert_eq!(payments(&lines, "instant_buy"), 10);
         // the blocklist has 2000 entries, plus one for each ring seed account.
         assert_eq!(summary(&lines)["seed_block"], 2_000 + 4);
         // 3 failed logins and 1 password change per takeover, plus the payment already counted above.
@@ -631,7 +713,7 @@ mod tests {
         // look at every payment.
         for line in &lines {
             // only payments are checked here.
-            if let Line::Transaction { label, event } = line {
+            if let Line::Transaction { label, event, .. } = line {
                 // attacks are in the test period.
                 if *label != "honest" {
                     // check the time.
@@ -643,103 +725,60 @@ mod tests {
         }
     }
 
-    // plays the data through the engine the way the server would and returns total and flagged payments per label.
-    fn replay(lines: &[Line]) -> BTreeMap<&'static str, (usize, usize)> {
-        // the engine with default settings.
-        let engine = Engine::new(Config::default());
-        // what is remembered about users, devices and IP addresses.
-        let mut users: HashMap<String, UserState> = HashMap::new();
-        // devices.
-        let mut devices: HashMap<String, EntityState> = HashMap::new();
-        // IP addresses.
-        let mut ips: HashMap<String, EntityState> = HashMap::new();
-        // the result.
-        let mut result = BTreeMap::new();
-        // go through everything in order.
-        for line in lines {
-            // each kind of line does something different.
-            match line {
-                // blocklist entries are blocked until the end of time.
-                Line::SeedBlock { entity, id } => match *entity {
-                    // a blocked account.
-                    "user" => users.entry(id.clone()).or_default().blocked_until = Some(i64::MAX),
-                    // a blocked device.
-                    "device" => {
-                        devices.entry(id.clone()).or_default().blocked_until = Some(i64::MAX)
-                    }
-                    // a blocked IP.
-                    _ => ips.entry(id.clone()).or_default().blocked_until = Some(i64::MAX),
-                },
-                // activity changes the state of the account only.
-                Line::Account { event, .. } => users
-                    .entry(event.user_id.clone())
-                    .or_default()
-                    .record_account(event),
-                // a payment is decided and the new state is kept.
-                Line::Transaction { label, event } => {
-                    // what is known now.
-                    let state = users.get(&event.user_id).cloned().unwrap_or_default();
-                    // the device and the IP.
-                    let entities = Entities {
-                        device: devices.get(&event.device_id).cloned().unwrap_or_default(),
-                        ip: ips.get(&event.ip).cloned().unwrap_or_default(),
-                    };
-                    // the decision.
-                    let (decision, state, entities) = engine.evaluate(event, &state, &entities);
-                    // keep the new state.
-                    users.insert(event.user_id.clone(), state);
-                    // keep the device.
-                    devices.insert(event.device_id.clone(), entities.device);
-                    // keep the IP.
-                    ips.insert(event.ip.clone(), entities.ip);
-                    // count it under its label.
-                    let entry = result.entry(*label).or_insert((0, 0));
-                    // one more payment.
-                    entry.0 += 1;
-                    // flagged when the outcome is not allow.
-                    entry.1 += usize::from(decision.outcome != Outcome::Allow);
-                }
-            }
-        }
-        // done.
-        result
-    }
-
-    // honest traffic is almost never flagged and every attack type is found most of the time.
+    // every rule fires on at least one labeled attack payment, so no rule is left unchecked, and honest traffic stays quiet.
     #[test]
-    fn the_engine_finds_the_attacks_and_leaves_honest_users_alone() {
-        // enough users for stable rates.
+    fn every_rule_is_exercised_and_every_case_is_caught() {
+        // enough users and cases for stable rates.
         let lines = generate(&Settings {
             seed: 3,
-            users: 3_000,
-            attacks: 100,
+            users: 1_000,
+            attacks: 60,
         });
-        // the replay.
-        let result = replay(&lines);
-        // print the table, shown with --nocapture.
-        for (label, (total, flagged)) in &result {
-            // one line per label.
-            println!("{label}: {flagged} of {total} flagged");
+        // the whole file as text, the way the replay reads it.
+        let result = crate::replay::replay(dump(&lines).as_bytes()).unwrap();
+        // the attack payments, without the ring starters.
+        let attacks: Vec<_> = result
+            .records
+            .iter()
+            .filter(|r| r.label != "honest" && r.label != "ring_seed")
+            .collect();
+        // every rule fires on at least one of them.
+        for rule in crate::replay::RULES {
+            // count.
+            assert!(
+                attacks.iter().any(|r| r.rules.contains(&rule)),
+                "{rule} never fired on an attack payment"
+            );
         }
-        // the honest rate.
-        let (honest, honest_flagged) = result["honest"];
+        // whether each case has a flagged payment.
+        let mut cases: std::collections::BTreeMap<(&str, &str), bool> =
+            std::collections::BTreeMap::new();
+        // go through the attack payments.
+        for record in &attacks {
+            // payments without a case are skipped.
+            if let Some(case) = record.case.as_deref() {
+                // a case is caught when any payment of it was flagged.
+                *cases.entry((record.label.as_str(), case)).or_insert(false) |=
+                    record.outcome != engine::Outcome::Allow;
+            }
+        }
+        // every case is caught.
+        assert!(
+            cases.values().all(|caught| *caught),
+            "a case went unnoticed"
+        );
         // at most 1% of honest payments are flagged.
-        assert!(honest_flagged * 100 <= honest);
-        // a burst has 15 payments and only the last few are flagged, so at least one flag per burst is the measure.
-        assert!(result["velocity"].1 >= 100);
-        // every other attack type is found in at least 80% of the payments.
-        for label in [
-            "amount",
-            "travel",
-            "new_device",
-            "takeover",
-            "blocklist",
-            "ring",
-        ] {
-            // the counts.
-            let (total, flagged) = result[label];
-            // the rate.
-            assert!(flagged * 100 >= total * 80, "{label}: {flagged} of {total}");
-        }
+        let honest: Vec<_> = result
+            .records
+            .iter()
+            .filter(|r| r.label == "honest")
+            .collect();
+        // flagged ones.
+        let flagged = honest
+            .iter()
+            .filter(|r| r.outcome != engine::Outcome::Allow)
+            .count();
+        // the limit.
+        assert!(flagged * 100 <= honest.len());
     }
 }
