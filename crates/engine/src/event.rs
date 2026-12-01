@@ -23,7 +23,7 @@ pub struct TransactionEvent {
 }
 
 // the kinds of account activity that are not payments.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountEventKind {
     // a wrong password was entered.
@@ -33,7 +33,7 @@ pub enum AccountEventKind {
 }
 
 // one piece of account activity as sent by the payment system.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AccountEvent {
     // id of the user the activity belongs to.
     pub user_id: String,
