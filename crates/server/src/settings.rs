@@ -128,7 +128,8 @@ impl Settings {
             api_key,
             bind,
             garnet_url: get("GARNET_URL"),
-            database_url: get("DATABASE_URL"),
+            // the word off keeps the database switched off even when a .env file or a permanent variable has an address.
+            database_url: get("DATABASE_URL").filter(|value| value != "off"),
             engine_config: get("ENGINE_CONFIG"),
             max_clock_skew,
             request_timeout: REQUEST_TIMEOUT,
