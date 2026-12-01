@@ -2,7 +2,7 @@
 import "server-only";
 
 // where the engine runs and the key that proves this app may talk to it.
-const BASE = process.env.ENGINE_URL ?? "http://127.0.0.1:3000";
+const BASE = process.env.ENGINE_URL ?? "http://127.0.0.1:3001";
 const API_KEY = process.env.ENGINE_API_KEY ?? "";
 
 // longest wait for the engine, in milliseconds.
