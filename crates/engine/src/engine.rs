@@ -192,10 +192,18 @@ mod tests {
     #[test]
     fn allowlist_discount_lowers_score_and_outcome() {
         // set thresholds so the discount changes a review into an allow.
-        let config = Config { review_threshold: 5, block_threshold: 10, allowlist_discount: 8, ..Default::default() };
+        let config = Config {
+            review_threshold: 5,
+            block_threshold: 10,
+            allowlist_discount: 8,
+            ..Default::default()
+        };
         let engine = Engine::new(config);
         // the account has been cleared by an analyst.
-        let state = UserState { allowed_until: Some(200), ..Default::default() };
+        let state = UserState {
+            allowed_until: Some(200),
+            ..Default::default()
+        };
         // no history gives a score of 10 before the discount.
         let (decision, _, _) =
             engine.evaluate(&sample_event(100, 500.0), &state, &Entities::default());
@@ -216,7 +224,10 @@ mod tests {
         // default engine.
         let engine = Engine::new(Config::default());
         // the account is allowlisted but its device is blocked.
-        let state = UserState { allowed_until: Some(200), ..Default::default() };
+        let state = UserState {
+            allowed_until: Some(200),
+            ..Default::default()
+        };
         let mut entities = Entities::default();
         entities.device.blocked_until = Some(200);
         // evaluate before either entry expires.
