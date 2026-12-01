@@ -80,10 +80,10 @@ Not chosen: `actix-web`, because of its steeper learning curve. gRPC, because it
 ## 5. Rules
 
 | Rule              | Signal                                                                   | Notes                                                                             |
-| ----------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | --- |
+| ----------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | Velocity          | Transactions per user, device and IP in a short window                   | 12 buckets of 5 minutes, summed when read                                         |
 | Amount anomaly    | Amount against the user's running average and spread                     | Z score, default caution for users with no history                                |
-| Impossible travel | Distance between the last and current city divided by the time           | Needs a city to coordinates table, US cities from dataset 2 and Bangladesh cities |     |
+| Impossible travel | Distance between the last and current city divided by the time           | Needs a city to coordinates table, US cities from dataset 2 and Bangladesh cities |
 | New device        | Device not in the user's known set, with a larger weight for big amounts | Known set is capped in size                                                       |
 | Blocklist         | Device, IP or account on the blocklist                                   | Entries from verdicts expire                                                      |
 | Account takeover  | Failed logins, recent password change, new device, large amount          | A bonus applies when two or more fire together                                    |
@@ -140,9 +140,9 @@ fraud-engine/
   crates/
     engine/           types, features, rules, scoring (no input or output)
     store/            storage trait with Garnet, Postgres and in memory versions
-    server/           axum API, authentication, analyst page
+    server/           axum API and authentication
     ../web/           Next.js analyst page, talks to the API from its own server only
-    tools/            generator, dataset converters, replay and load runner
+    tools/            generator, dataset converters and replay with report (built), HTTP load client
   training/           Python: model training and ONNX export
   config/             rule weights and thresholds
   data/               raw datasets, not committed
@@ -235,8 +235,8 @@ Odd behavior rule, money based metrics, running several engine instances, a moni
 
 ## 15. Open questions
 
-1. When Garnet is unreachable, the engine answers with status 503 and the payment system chooses whether to approve or block. (Solved for now)
-2. The analyst page built as a separate Next.js app, done.
+1. When Garnet is unreachable the engine answers with status 503 and the payment system chooses whether to approve or block. Revisit if the payment system cannot decide this itself.
+2. The analyst page built as a separate Next.js app (web/) that calls the engine from its server side.
 3. How do the machine learning score and the rules combine: a blend, or separate signals?
 4. The final field list for `TransactionEvent`.
 5. How many transactions each user has in dataset 1.
