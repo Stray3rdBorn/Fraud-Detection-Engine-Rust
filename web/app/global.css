@@ -1,11 +1,12 @@
 :root {
-  --bg: #434343;
+  --bg: #656565;
   --fg: #1b1f24;
-  --muted: #5c6168;
+  --muted: #595959;
   --line: #d9dde3;
   --card: #fff;
   --accent: #0e0f10;
   --bad: #b3261e;
+  --okay: #198019;
   --warn: #9a6700;
 }
 * {
@@ -118,6 +119,9 @@ button {
 }
 button.fraud {
   background: var(--bad);
+}
+button.false_alarm {
+  background: var(--okay);
 }
 button.ghost {
   background: transparent;

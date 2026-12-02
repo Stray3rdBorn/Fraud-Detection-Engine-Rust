@@ -66,13 +66,17 @@ export default async function CasesPage({
     <main>
       <header className="bar">
         <div>
-          <h1>Open cases</h1>
-          <span className="muted">
-            {who.username}, role {who.role}
+          <h1 style={{ color: "#fff" }}>Open Cases</h1>
+          <span className="muted" style={{ color: "#fff" }}>
+            {who.username}, Role - {who.role}
           </span>
         </div>
         <form action={logoutAction}>
-          <button type="submit" className="ghost">
+          <button
+            type="submit"
+            className="ghost"
+            style={{ background: "#fff", borderColor: "#d9dde3" }}
+          >
             Log out
           </button>
         </form>
@@ -82,11 +86,11 @@ export default async function CasesPage({
       {cases.map((c) => (
         <section className="card" key={c.case_id}>
           <div className="row">
-            <b>Case {c.case_id}</b>
+            <b>Case -{c.case_id}</b>
             <span
               className={`badge ${c.outcome === "block" ? "block" : "review"}`}
             >
-              {c.outcome}, score {c.score}
+              {c.outcome} | Score: {c.score}
             </span>
           </div>
           <div className="facts">
@@ -138,7 +142,12 @@ export default async function CasesPage({
               >
                 Fraud
               </button>
-              <button type="submit" name="verdict" value="false_alarm">
+              <button
+                type="submit"
+                name="verdict"
+                value="false_alarm"
+                className="false_alarm"
+              >
                 False alarm
               </button>
             </form>
