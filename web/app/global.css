@@ -1,10 +1,10 @@
 :root {
-  --bg: #f6f7f9;
+  --bg: #434343;
   --fg: #1b1f24;
-  --muted: #5b6573;
+  --muted: #5c6168;
   --line: #d9dde3;
   --card: #fff;
-  --accent: #1f5fbf;
+  --accent: #0e0f10;
   --bad: #b3261e;
   --warn: #9a6700;
 }
@@ -125,8 +125,17 @@ button.ghost {
   border: 1px solid var(--line);
 }
 .login {
-  max-width: 340px;
+  max-width: 380px;
   margin: 12vh auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+.login h1 {
+  font-size: 20px;
+  margin: 0 0 12px;
 }
 .login form {
   display: grid;

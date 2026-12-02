@@ -9,7 +9,7 @@ import { loginAction } from "./actions";
 
 // the texts for the reasons a login page can be shown again, only these exact keys are used.
 const MESSAGES: Record<string, string> = {
-  bad: "Wrong username or password.",
+  bad: "Wrong username or password!",
   busy: "Too many logins right now, try again in a moment.",
   down: "The engine is not reachable.",
   expired: "Your session ended, log in again.",
@@ -33,27 +33,29 @@ export default async function LoginPage({
   // the form sends to the server function, no script is needed in the browser.
   return (
     <main className="login">
-      <h1>Fraud analyst login</h1>
-      {message && <p className="notice">{message}</p>}
-      <form action={loginAction}>
-        <input
-          type="text"
-          name="username"
-          placeholder="Username"
-          autoComplete="username"
-          required
-          maxLength={32}
-        />
-        <input
-          type="password"
-          name="password"
-          placeholder="Password"
-          autoComplete="current-password"
-          required
-          maxLength={128}
-        />
-        <button type="submit">Log in</button>
-      </form>
+      <div className="login-card">
+        <h1>Fraud Analyst Login</h1>
+        {message && <p className="notice">{message}</p>}
+        <form action={loginAction}>
+          <input
+            type="text"
+            name="username"
+            placeholder="Username"
+            autoComplete="username"
+            required
+            maxLength={32}
+          />
+          <input
+            type="password"
+            name="password"
+            placeholder="Password"
+            autoComplete="current-password"
+            required
+            maxLength={128}
+          />
+          <button type="submit">Log in</button>
+        </form>
+      </div>
     </main>
   );
 }
