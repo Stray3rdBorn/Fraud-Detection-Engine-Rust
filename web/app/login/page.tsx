@@ -53,7 +53,9 @@ export default async function LoginPage({
             required
             maxLength={128}
           />
-          <button type="submit">Log in</button>
+          <button type="submit" style={{ background: "#198019" }}>
+            Log in
+          </button>
         </form>
       </div>
     </main>
