@@ -1,9 +1,9 @@
 :root {
-  --bg: #656565;
+  --bg: #353535;
   --fg: #1b1f24;
   --muted: #595959;
-  --line: #d9dde3;
-  --card: #fff;
+  --line: #c1c1c1;
+  --card: #9c9c9c;
   --accent: #0e0f10;
   --bad: #b3261e;
   --okay: #198019;
@@ -40,7 +40,7 @@ h1 {
 }
 .notice {
   background: #fff4d6;
-  border: 1px solid #e6c36a;
+  border: 1px solid #ff0000;
   padding: 8px 12px;
   border-radius: 6px;
   margin-bottom: 16px;
@@ -127,6 +127,12 @@ button.ghost {
   background: transparent;
   color: var(--accent);
   border: 1px solid var(--line);
+}
+
+button.ghost.logout {
+  background: var(--bad);
+  color: #fff;
+  border: 1px solid var(--bad);
 }
 .login {
   max-width: 380px;

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 // settings of the analyst page.
 const config: NextConfig = {
+  devIndicators: false,
   // the header that names the framework is not needed.
   poweredByHeader: false,
   // headers added to every page, they stop the page from being framed, from guessing file types and from leaking the address.

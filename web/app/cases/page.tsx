@@ -72,11 +72,7 @@ export default async function CasesPage({
           </span>
         </div>
         <form action={logoutAction}>
-          <button
-            type="submit"
-            className="ghost"
-            style={{ background: "#fff", borderColor: "#d9dde3" }}
-          >
+          <button type="submit" className="ghost logout">
             Log out
           </button>
         </form>
@@ -90,7 +86,8 @@ export default async function CasesPage({
             <span
               className={`badge ${c.outcome === "block" ? "block" : "review"}`}
             >
-              {c.outcome} | Score: {c.score}
+              {c.outcome[0].toUpperCase() + c.outcome.slice(1)} - Score:
+              {c.score}
             </span>
           </div>
           <div className="facts">
