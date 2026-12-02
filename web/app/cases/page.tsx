@@ -68,7 +68,8 @@ export default async function CasesPage({
         <div>
           <h1 style={{ color: "#fff" }}>Open Cases</h1>
           <span className="muted" style={{ color: "#fff" }}>
-            {who.username}, Role - {who.role}
+            {who.username[0].toUpperCase() + who.username.slice(1)}, Role -{" "}
+            {who.role[0].toUpperCase() + who.role.slice(1)}
           </span>
         </div>
         <form action={logoutAction}>
