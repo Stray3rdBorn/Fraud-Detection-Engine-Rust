@@ -4,6 +4,9 @@ A payment fraud detector written in Rust. A payment system sends it each transac
 
 I built it to learn Rust properly on a higher scale, develop a CLI in the process, and to have something real to show for, so every design choice is written down with the options I rejected (see [`docs/design.md`](docs/design.md)). I also tried to be honest about what the numbers do and don't prove. That part is in [How well does it work?](#how-well-does-it-work).
 
+[![CI](https://github.com/Stray3rdBorn/messaging-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Stray3rdBorn/Fraud-Detection-Engine-Rust/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 ## What's in here
 
 - **Nine rules** that each add points to a risk score. Under 40 is allowed, 40 to 79 goes to review, 80 and up is blocked.
