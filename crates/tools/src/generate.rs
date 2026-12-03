@@ -285,14 +285,177 @@ impl Generator {
         }
     }
 
+        // an amount close to the usual one but with a long tail, a few purchases are much bigger.
+    fn honest_amount(&mut self, base: f64) -> f64 {
+        // four random numbers added up bend towards the middle, so most amounts stay near the usual one.
+        let wobble = (0..4).map(|_| self.rng.unit()).sum::<f64>() - 2.0;
+        // multiply the usual amount by a factor that is mostly close to 1.
+        let amount = base * (wobble * 0.9).exp();
+        // 1 purchase in 100 is a big one, 3 to 6 times the usual amount.
+        if self.rng.chance(0.01) {
+            amount * self.rng.float(3.0, 6.0)
+        } else {
+            amount
+        }
+    }
+
+    // the payments, trip, sale day rush and login trouble of one honest user.
+    fn messy_history(&mut self, actor: &Actor) {
+        // half of the users have one device, 35 in 100 have two and 15 in 100 have three.
+        let roll = self.rng.unit();
+        // how many devices this user has.
+        let device_count = if roll < 0.5 {
+            1
+        } else if roll < 0.85 {
+            2
+        } else {
+            3
+        };
+        // the usual device first, the extra ones get a number behind the name.
+        let devices: Vec<String> = (0..device_count)
+            .map(|i| {
+                if i == 0 {
+                    actor.device.clone()
+                } else {
+                    format!("{}-{i}", actor.device)
+                }
+            })
+            .collect();
+        // 3 payments plus a long tail, about 10 on average.
+        let count = 3 + (-(1.0 - self.rng.unit()).ln() * 7.0).min(37.0) as u64;
+        // 3 in 100 users take a trip of three days to another city.
+        let trip = if self.rng.chance(0.03) {
+            // the trip ends a week before the end of the timeline at the latest.
+            let from = self.rng.range(START + 2 * DAY, END - 7 * DAY);
+            // the city is American or Bangladeshi.
+            let away = if self.rng.chance(0.5) {
+                self.rng.pick(&self.us).0
+            } else {
+                self.rng.pick(&self.bd).0
+            };
+            // start, end and city.
+            Some((from, from + 3 * DAY, away))
+        } else {
+            None
+        };
+        // one payment per round.
+        for _ in 0..count {
+            // a random time.
+            let time = self.rng.range(START, END);
+            // a trip changes the city, and the day before and after it stays empty so the travel speed stays believable.
+            let city = match trip {
+                Some((from, to, _))
+                    if (from - DAY..from).contains(&time)
+                        || (to + 1..=to + DAY).contains(&time) =>
+                {
+                    continue;
+                }
+                Some((from, to, away)) if (from..=to).contains(&time) => away,
+                _ => actor.city,
+            };
+            // 8 in 10 payments use the usual device.
+            let device = if self.rng.chance(0.8) {
+                devices[0].clone()
+            } else {
+                self.rng.pick(&devices).clone()
+            };
+            // the user as seen on this payment.
+            let seen = Actor {
+                city,
+                device,
+                ..actor.clone()
+            };
+            // the amount.
+            let amount = self.honest_amount(actor.base);
+            // the payment.
+            self.tx("honest", &seen, time, amount);
+        }
+        // 5 in 100 users who stay home join a sale day rush, 6 to 8 payments inside about an hour.
+        if trip.is_none() && self.rng.chance(0.05) {
+            // one of four sale days.
+            let day = *self.rng.pick(&[5i64, 12, 20, 26]);
+            // a time during the day.
+            let mut time = START + day * DAY + self.rng.range(9 * 3600, 20 * 3600);
+            // the user on the usual device.
+            let seen = Actor {
+                device: devices[0].clone(),
+                ..actor.clone()
+            };
+            // how many payments.
+            let rush = self.rng.range(6, 9);
+            // one payment per round.
+            for _ in 0..rush {
+                // the amount.
+                let amount = self.honest_amount(actor.base);
+                // the payment.
+                self.tx("honest", &seen, time, amount);
+                // four to eight minutes until the next one.
+                time += self.rng.range(240, 480);
+            }
+        }
+        // 8 in 100 users who stay home forget the password, 1 to 3 failed logins.
+        if trip.is_none() && self.rng.chance(0.08) {
+            // when the trouble starts.
+            let start = self.rng.range(START, END - DAY);
+            // how many failed logins.
+            let failures = self.rng.range(1, 4);
+            // one failed login every 45 seconds.
+            for i in 0..failures {
+                // the activity.
+                self.account(
+                    "honest",
+                    actor,
+                    start + i * 45,
+                    AccountEventKind::FailedLogin,
+                );
+            }
+            // 7 in 10 buy something within about ten minutes, sometimes from another device.
+            if self.rng.chance(0.7) {
+                // the device.
+                let device = self.rng.pick(&devices).clone();
+                // the user as seen on this payment.
+                let seen = Actor {
+                    device,
+                    ..actor.clone()
+                };
+                // the amount.
+                let amount = self.honest_amount(actor.base);
+                // the time.
+                let time = start + 180 + self.rng.range(0, 600);
+                // the payment.
+                self.tx("honest", &seen, time, amount);
+            }
+        }
+        // 5 in 100 users change the password at some point.
+        if self.rng.chance(0.05) {
+            // the time.
+            let time = self.rng.range(START, END);
+            // the activity.
+            self.account("honest", actor, time, AccountEventKind::PasswordChanged);
+        }
+    }
+
     // honest users, spread over the whole timeline.
     fn honest(&mut self, users: u64) {
+        // the IP of the current household and how many users already share it.
+        let mut household: Option<(String, u64)> = None;
         // one user per round.
         for _ in 0..users {
             // the user.
-            let actor = self.actor("u");
-            // about 10 payments over the whole timeline.
-            self.history(&actor, WARM_UP_EVENTS, START, END);
+            let mut actor = self.actor("u");
+            // 3 in 10 users share the IP of the previous user, at most 4 users per household.
+            match household.take() {
+                Some((ip, size)) if size < 4 && self.rng.chance(0.3) => {
+                    // move in with the household.
+                    actor.ip = ip.clone();
+                    // one more user there.
+                    household = Some((ip, size + 1));
+                }
+                // everyone else starts a new household.
+                _ => household = Some((actor.ip.clone(), 1)),
+            }
+            // the payments and everything else this user does.
+            self.messy_history(&actor);
         }
     }
 
