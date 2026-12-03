@@ -29,6 +29,9 @@ These are the open items that matter. Everything else open is optional.
 - Covered: counters are bucketed and capped, so memory per user, device and IP stays bounded. Every rule weight has a maximum, so one signal cannot push the score without limit.
 - Covered: a bad rule settings file (misspelled name, bad value) stops the server at startup instead of silently using defaults.
 - Note: the amount rule needs 5 earlier payments, before that it adds a small fixed cold start weight so new users are not completely invisible.
+- Covered: the new device rule ignores users who already know more than 2 devices (`new_device_max_known`, checked at startup, 0 is refused), because people who change devices all the time give no signal. The takeover rule shares the same check.
+- Note: that cutoff can be gamed. An attacker who first adds 3 devices to an account turns the new device signal off for it. The other rules (amount, velocity, linked accounts, travel) still apply.
+- Note: the amount rule starts at 5 spreads above the user's average (it was 3). That was chosen with the generator's honest users, which I also wrote, so it is partly tuned to my own data. It is one number in `config/engine.toml`.
 - Open (optional): the engine does not weigh recent history differently from old history, so a patient attacker could slowly move a user's baseline ("baseline poisoning"). The design listed this, it was not built.
 
 ## Storage (`crates/store`)
@@ -62,7 +65,9 @@ These are the open items that matter. Everything else open is optional.
 - Covered: a verdict is applied in Garnet before the case closes in Postgres, so a failure leaves the case open and sending it again is safe.
 - Covered: a fraud verdict never shortens a block that already exists. A false alarm only lowers the score by 30 and is ignored while any block is active. Both expire. An analyst cannot make the engine more lenient than a block.
 - Covered: verdict notes are limited to 500 characters and unknown fields are rejected.
-- Open (optional): there is no unblock action. A false alarm on a blocked case closes the case but does not lift the block.
+- Covered: a blocked case has a third button, Unblock. It needs the analyst role like the other verdicts, goes through the same locks, changes the records before the case closes, and stores who gave it and when. The database check only accepts the three known verdict words, and an older database gets the new check automatically at startup under the same advisory lock.
+- Note: Unblock lifts the account, device and IP blocks together. If another account that shares the device or IP was confirmed as fraud, that block is lifted too, so the analyst should look before pressing it. The "linked to a blocked account" marker on the device and IP also stays for up to 7 days, which adds 30 points but never blocks alone.
+- Open (optional): unblocking only one of the three records, and a page that lists active blocks.
 - Open (needed before deploy): login lockout, see the list at the top.
 
 ## Analyst page (`web`)
@@ -84,6 +89,8 @@ These are the open items that matter. Everything else open is optional.
 - Covered: the replay never reads a label while deciding. Labels are only used to score afterwards, so the answer key cannot leak into the engine.
 - Covered: a replay uses fresh state and writes nothing to Garnet or Postgres.
 - Covered: a malformed line stops the replay with its line number instead of being skipped.
+- Covered: the report prints, for each rule, how many flagged payments it took part in and how many of those were attacks. A test fails if any rule points at honest payments more often than at attacks on the generator file, so a later change cannot quietly make a rule noisy.
+- Covered: the report compares the engine with two single threshold rules (amount above a limit, payments per hour above a limit) set to flag the same share of honest payments, so the claim that nine rules beat one dumb rule is measured.
 - Covered: the load client reads the API key from the `API_KEY` environment variable only. It refuses any address that is not `127.0.0.1` or `localhost` unless `--allow-remote` is given, and it has no TLS code, so the key cannot be sent to a remote host by accident. The first request is sent alone so a wrong key stops the run with a clear message.
 - Note: the load test writes millions of keys. Run it against a throwaway Garnet with the database off (`DATABASE_URL=off`).
 - Note: replay passes in the load test reuse the same IP addresses with new users, which makes shared IP counters bigger than normal. That is a heavier than normal load on purpose.
