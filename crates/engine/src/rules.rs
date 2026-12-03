@@ -125,10 +125,12 @@ impl Rule for AccountAgeRule {
     }
 }
 
-// true when the user has used other devices before but not this one.
-fn is_new_device(event: &TransactionEvent, state: &UserState) -> bool {
-    // a user with no known device has nothing to compare against.
-    !state.devices.is_empty() && !state.devices.contains(&event.device_id)
+// true when the user has used a few other devices before but not this one.
+fn is_new_device(event: &TransactionEvent, state: &UserState, config: &Config) -> bool {
+    // a user with no known device has nothing to compare against, and a user with many devices changes them all the time.
+    !state.devices.is_empty()
+        && state.devices.len() <= config.new_device_max_known
+        && !state.devices.contains(&event.device_id)
 }
 
 // true when the user has a baseline and this amount is far above it.
@@ -144,7 +146,7 @@ pub struct NewDeviceRule;
 impl Rule for NewDeviceRule {
     fn check(&self, event: &TransactionEvent, state: &UserState, config: &Config) -> Option<Hit> {
         // a known device or a first device is fine.
-        if !is_new_device(event, state) {
+        if !is_new_device(event, state, config) {
             // normal activity.
             return None;
         }
@@ -223,7 +225,7 @@ impl Rule for AccountTakeoverRule {
                         .contains(&event.timestamp.saturating_sub(changed))
                 }),
             ),
-            ("new device", is_new_device(event, state)),
+            ("new device", is_new_device(event, state, config)),
             ("large amount", is_large_amount(event, state, config)),
         ];
         // keep the names of the signals that answered yes.
@@ -790,6 +792,31 @@ mod tests {
                 .check(&event, &UserState::default(), &config)
                 .is_none()
         );
+    }
+
+        // a user who knows many devices changes them all the time, so a new one does not fire.
+    #[test]
+    fn new_device_rule_ignores_users_who_change_devices_all_the_time() {
+        // default settings, the limit is 2 known devices.
+        let config = Config::default();
+        // the user knows d1 from the history.
+        let mut state = state_with(&[20.0; 6]);
+        // a device the user has never used.
+        let mut event = sample_event(0, 25.0);
+        // set it.
+        event.device_id = "d9".to_string();
+        // with one known device it fires.
+        assert!(NewDeviceRule.check(&event, &state, &config).is_some());
+        // two known devices is still inside the limit.
+        state.devices.remember("d2");
+        // it fires.
+        assert!(NewDeviceRule.check(&event, &state, &config).is_some());
+        // three known devices is above the limit.
+        state.devices.remember("d3");
+        // it stays quiet.
+        assert!(NewDeviceRule.check(&event, &state, &config).is_none());
+        // the takeover rule shares the check, a new device alone adds nothing there either.
+        assert!(!is_new_device(&event, &state, &config));
     }
 
     // a far city in one hour fires, the same trip over a day does not, unknown cities are ignored.

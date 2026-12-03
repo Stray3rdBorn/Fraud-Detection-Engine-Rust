@@ -119,6 +119,12 @@ impl KnownDevices {
         self.0.is_empty()
     }
 
+    // how many devices are known.
+    pub fn len(&self) -> usize {
+        // the length of the list.
+        self.0.len()
+    }
+
     // true when this device has been used before.
     pub fn contains(&self, device: &str) -> bool {
         // look for an equal id in the list.

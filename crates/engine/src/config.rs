@@ -91,6 +91,8 @@ pub struct Config {
     pub ip_velocity_per_extra: u32,
     // highest weight the IP velocity can add.
     pub ip_velocity_max_weight: u32,
+    // a new device only counts for users who know at most this many devices, users who change devices all the time make it meaningless.
+    pub new_device_max_known: usize,
 }
 
 impl Config {
@@ -155,6 +157,11 @@ impl Config {
                 return Err(format!("{name} must be a number of 0 or more"));
             }
         }
+                // a limit of zero would switch the new device rule off without saying so.
+        if self.new_device_max_known == 0 {
+            // report it.
+            return Err("new_device_max_known must be at least 1".to_string());
+        }
         // time windows must have a length.
         let windows = [
             ("account_age_window", self.account_age_window),
@@ -207,8 +214,8 @@ impl Default for Config {
             amount_min_history: 5,
             // users without a baseline get a small caution of 10.
             amount_cold_weight: 10,
-            // an amount 3 spreads above the average starts to count.
-            amount_z_start: 3.0,
+                        // an amount 5 spreads above the average starts to count.
+            amount_z_start: 5.0,
             // each extra spread adds 10.
             amount_per_z: 10.0,
             // the amount rule never adds more than 40.
@@ -275,6 +282,8 @@ impl Default for Config {
             ip_velocity_per_extra: 1,
             // the IP velocity never adds more than 15.
             ip_velocity_max_weight: 15,
+                        // a user who knows more than 2 devices changes them all the time.
+            new_device_max_known: 2,
         }
     }
 }
@@ -317,6 +326,8 @@ mod tests {
         assert!(fails(|c| c.amount_min_history = 1));
         // a negative minimum distance.
         assert!(fails(|c| c.travel_min_km = -1.0));
+                // a device limit of zero would switch the rule off.
+        assert!(fails(|c| c.new_device_max_known = 0));
         // a block that lasts no time.
         assert!(fails(|c| c.verdict_block_seconds = 0));
     }
