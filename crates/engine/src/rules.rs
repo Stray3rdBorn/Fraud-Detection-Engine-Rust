@@ -794,7 +794,7 @@ mod tests {
         );
     }
 
-        // a user who knows many devices changes them all the time, so a new one does not fire.
+    // a user who knows many devices changes them all the time, so a new one does not fire.
     #[test]
     fn new_device_rule_ignores_users_who_change_devices_all_the_time() {
         // default settings, the limit is 2 known devices.

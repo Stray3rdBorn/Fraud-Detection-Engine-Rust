@@ -285,7 +285,7 @@ impl Generator {
         }
     }
 
-        // an amount close to the usual one but with a long tail, a few purchases are much bigger.
+    // an amount close to the usual one but with a long tail, a few purchases are much bigger.
     fn honest_amount(&mut self, base: f64) -> f64 {
         // four random numbers added up bend towards the middle, so most amounts stay near the usual one.
         let wobble = (0..4).map(|_| self.rng.unit()).sum::<f64>() - 2.0;
@@ -945,7 +945,6 @@ mod tests {
         assert!(flagged * 100 <= honest.len());
     }
 
-    
     // when a payment is flagged, every rule that fired on it points at attacks more often than at honest payments.
     #[test]
     fn every_rule_has_a_precision_of_at_least_half() {

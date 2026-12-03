@@ -56,7 +56,7 @@ pub struct Record {
     pub rules: Vec<&'static str>,
     // nanoseconds the engine needed to decide, without any file or map work.
     pub nanos: u64,
-        // the amount of the payment for baselines of the report.
+    // the amount of the payment for baselines of the report.
     pub amount: f64,
     // payments of this user in the last hour including this one for baselines of the report.
     pub hourly: u32,
@@ -157,7 +157,7 @@ pub fn replay(reader: impl BufRead) -> Result<Replay, String> {
                 let (decision, state, entities) = engine.evaluate(&event, &state, &entities);
                 // how long it took.
                 let nanos = one.elapsed().as_nanos() as u64;
-                                // payments of this user in the last hour, this one included.
+                // payments of this user in the last hour, this one included.
                 let hourly = state.velocity.count(event.timestamp);
                 // keep the new state.
                 users.insert(event.user_id.clone(), state);
@@ -173,7 +173,7 @@ pub fn replay(reader: impl BufRead) -> Result<Replay, String> {
                     outcome: decision.outcome,
                     rules: decision.reasons.iter().filter_map(|r| rule_of(r)).collect(),
                     nanos,
-                                        amount: event.amount,
+                    amount: event.amount,
                     hourly,
                 });
             }

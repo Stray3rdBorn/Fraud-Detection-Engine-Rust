@@ -293,7 +293,7 @@ pub fn print(name: &str, replay: &Replay, options: &Options) -> Coverage {
         }
     }
 
-        // the engine against two single threshold rules, only possible with both sides.
+    // the engine against two single threshold rules, only possible with both sides.
     if !honest_scores.is_empty() && !attack_scores.is_empty() {
         // the honest and attack payments.
         let honest_records: Vec<&Record> = records.iter().filter(|r| is_honest(r)).collect();
@@ -374,7 +374,7 @@ pub fn print(name: &str, replay: &Replay, options: &Options) -> Coverage {
         println!("  {rule:<18} honest {on_honest:>7}  attack {on_attack:>7}  {status}");
     }
 
-        // which flagged payments each rule took part in.
+    // which flagged payments each rule took part in.
     println!(
         "\nrule precision (of the flagged payments where a rule fired, the share that were attacks)"
     );
@@ -455,7 +455,7 @@ mod tests {
     // everything above.
     use super::*;
 
-        // the cutoff keeps the flagged honest values inside the rate.
+    // the cutoff keeps the flagged honest values inside the rate.
     #[test]
     fn cutoff_keeps_the_rate() {
         // 100 values from 1 to 100.

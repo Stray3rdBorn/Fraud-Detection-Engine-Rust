@@ -26,7 +26,7 @@ pub enum Verdict {
     Fraud,
     // the engine was wrong, the transaction was fine.
     FalseAlarm,
-        // the block was a mistake, the blocks on the account, the device and the IP are lifted.
+    // the block was a mistake, the blocks on the account, the device and the IP are lifted.
     Unblock,
 }
 
@@ -135,7 +135,7 @@ async fn apply_verdict<S: Store>(
             // the end of the allowlist entry, the blocklist still wins over it.
             state.allowed_until = Some(now.saturating_add(config.verdict_allow_seconds));
         }
-                // an unblock lifts the blocks on the account, the device and the IP.
+        // an unblock lifts the blocks on the account, the device and the IP.
         Verdict::Unblock => {
             // the account.
             state.blocked_until = None;
@@ -259,7 +259,7 @@ mod tests {
         assert!(matches!(shared.outcome, Outcome::Block));
     }
 
-        // an unblock verdict lifts the blocks that a fraud verdict set, and the same transaction is decided on its own again.
+    // an unblock verdict lifts the blocks that a fraud verdict set, and the same transaction is decided on its own again.
     #[tokio::test]
     async fn an_unblock_verdict_lifts_the_blocks() {
         // a fresh app and one transaction.
