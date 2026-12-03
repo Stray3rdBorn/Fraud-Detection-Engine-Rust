@@ -60,6 +60,21 @@ fn at_least(scores: &[u32], threshold: u32) -> usize {
     scores.iter().filter(|s| **s >= threshold).count()
 }
 
+// a number of a payment that a simple baseline looks at.
+type Measure = fn(&Record) -> f64;
+
+// the cutoff that keeps the share of flagged honest values inside the rate, a value above the cutoff is flagged.
+fn cutoff_for_rate(values: &[f64], rate: f64) -> f64 {
+    // values from high to low.
+    let mut sorted = values.to_vec();
+    // sort, total_cmp also orders odd numbers.
+    sorted.sort_unstable_by(|a, b| b.total_cmp(a));
+    // how many honest payments may be flagged.
+    let allowed = (rate * sorted.len() as f64) as usize;
+    // flagging everything above the value at that position flags no more than allowed.
+    sorted.get(allowed).copied().unwrap_or(f64::NEG_INFINITY)
+}
+
 // true when the record is a payment of honest traffic.
 fn is_honest(record: &Record) -> bool {
     // the label decides.
@@ -72,6 +87,64 @@ fn is_attack(record: &Record, options: &Options) -> bool {
     !is_honest(record)
         && !NEUTRAL.contains(&record.label.as_str())
         && !options.exclude.contains(&record.label)
+}
+
+// how well one rule points at attacks.
+pub struct RulePrecision {
+    // the name of the rule.
+    pub rule: &'static str,
+    // flagged honest payments where the rule fired.
+    pub flagged_honest: usize,
+    // flagged attack payments where the rule fired.
+    pub flagged_attack: usize,
+    // every payment the rule fired on, counted by label.
+    pub by_label: BTreeMap<String, usize>,
+}
+
+impl RulePrecision {
+    // the share of flagged payments with this rule that were attacks, empty when the rule never took part in a flag.
+    pub fn precision(&self) -> Option<f64> {
+        // all flagged payments where the rule fired.
+        let total = self.flagged_honest + self.flagged_attack;
+        // no flags, no answer.
+        (total > 0).then(|| self.flagged_attack as f64 / total as f64)
+    }
+}
+
+// for every rule, counts the payments it fired on by label and the flagged payments by side.
+pub fn precision(records: &[Record], options: &Options) -> Vec<RulePrecision> {
+    // one entry per rule.
+    RULES
+        .iter()
+        .map(|&rule| {
+            // the empty entry.
+            let mut entry = RulePrecision {
+                rule,
+                flagged_honest: 0,
+                flagged_attack: 0,
+                by_label: BTreeMap::new(),
+            };
+            // honest and attack payments where the rule fired.
+            for record in records
+                .iter()
+                .filter(|r| (is_honest(r) || is_attack(r, options)) && r.rules.contains(&rule))
+            {
+                // one more fire under this label.
+                *entry.by_label.entry(record.label.clone()).or_insert(0) += 1;
+                // only flagged payments count for precision.
+                if record.outcome != Outcome::Allow {
+                    // the side of the payment.
+                    if is_honest(record) {
+                        entry.flagged_honest += 1;
+                    } else {
+                        entry.flagged_attack += 1;
+                    }
+                }
+            }
+            // done.
+            entry
+        })
+        .collect()
 }
 
 // prints the report of one replay and returns on how many attack payments each rule fired.
@@ -220,6 +293,59 @@ pub fn print(name: &str, replay: &Replay, options: &Options) -> Coverage {
         }
     }
 
+        // the engine against two single threshold rules, only possible with both sides.
+    if !honest_scores.is_empty() && !attack_scores.is_empty() {
+        // the honest and attack payments.
+        let honest_records: Vec<&Record> = records.iter().filter(|r| is_honest(r)).collect();
+        // the attack payments.
+        let attack_records: Vec<&Record> =
+            records.iter().filter(|r| is_attack(r, options)).collect();
+        // the share of honest payments the engine flags, each baseline gets the same share.
+        let engine_rate = honest_records
+            .iter()
+            .filter(|r| r.outcome != Outcome::Allow)
+            .count() as f64
+            / honest_records.len() as f64;
+        // the share of attack payments the engine flags.
+        let engine_found = attack_records
+            .iter()
+            .filter(|r| r.outcome != Outcome::Allow)
+            .count();
+        // the headline.
+        println!(
+            "\nbaseline comparison (each simple rule is set to flag as many honest payments as the engine does)"
+        );
+        // the engine itself.
+        println!(
+            "  {:<32} honest flagged {:>6.2}%   attack payments flagged {:>6.2}%",
+            "engine, all nine rules",
+            engine_rate * 100.0,
+            percent(engine_found, attack_records.len())
+        );
+        // the two simple rules, each looks at one number of the payment.
+        let baselines: [(&str, Measure); 2] = [
+            ("amount above a limit", |r| r.amount),
+            ("payments per hour above a limit", |r| f64::from(r.hourly)),
+        ];
+        // one line per simple rule.
+        for (name, value) in baselines {
+            // the values of the honest payments.
+            let honest_values: Vec<f64> = honest_records.iter().map(|r| value(r)).collect();
+            // the limit that flags the same share of honest payments.
+            let cutoff = cutoff_for_rate(&honest_values, engine_rate);
+            // honest payments above the limit.
+            let honest_flagged = honest_values.iter().filter(|v| **v > cutoff).count();
+            // attack payments above the limit.
+            let found = attack_records.iter().filter(|r| value(r) > cutoff).count();
+            // the line.
+            println!(
+                "  {name:<32} honest flagged {:>6.2}%   attack payments flagged {:>6.2}%   (limit {cutoff:.2})",
+                percent(honest_flagged, honest_values.len()),
+                percent(found, attack_records.len())
+            );
+        }
+    }
+
     // the rules, how often each fired on honest and on attack payments.
     println!("\nrules");
     // the counts per rule.
@@ -247,6 +373,37 @@ pub fn print(name: &str, replay: &Replay, options: &Options) -> Coverage {
         // the line.
         println!("  {rule:<18} honest {on_honest:>7}  attack {on_attack:>7}  {status}");
     }
+
+        // which flagged payments each rule took part in.
+    println!(
+        "\nrule precision (of the flagged payments where a rule fired, the share that were attacks)"
+    );
+    // one line per rule.
+    for entry in precision(records, options) {
+        // the share, or a dash when the rule never took part in a flag.
+        let share = entry
+            .precision()
+            .map_or("      -".to_string(), |p| format!("{:>6.1}%", p * 100.0));
+        // the labels the rule fired on, the biggest first.
+        let mut labels: Vec<(&String, &usize)> = entry.by_label.iter().collect();
+        // sort by count.
+        labels.sort_by(|a, b| b.1.cmp(a.1));
+        // the biggest three as text.
+        let top: Vec<String> = labels
+            .iter()
+            .take(3)
+            .map(|(label, count)| format!("{label} {count}"))
+            .collect();
+        // the line.
+        println!(
+            "  {:<18} flagged honest {:>6}  flagged attack {:>6}  precision {share}   fires: {}",
+            entry.rule,
+            entry.flagged_honest,
+            entry.flagged_attack,
+            top.join(", ")
+        );
+    }
+
     // the counts.
     coverage
 }
@@ -297,6 +454,19 @@ pub fn print_coverage(files: &[(String, Coverage)]) {
 mod tests {
     // everything above.
     use super::*;
+
+        // the cutoff keeps the flagged honest values inside the rate.
+    #[test]
+    fn cutoff_keeps_the_rate() {
+        // 100 values from 1 to 100.
+        let values: Vec<f64> = (1..=100).map(f64::from).collect();
+        // 10 in 100 may be flagged, so the limit is 90 and only 91 to 100 are above it.
+        assert_eq!(cutoff_for_rate(&values, 0.1), 90.0);
+        // a rate of zero flags nothing, the limit is the highest value.
+        assert_eq!(cutoff_for_rate(&values, 0.0), 100.0);
+        // everything allowed flags everything.
+        assert_eq!(cutoff_for_rate(&values, 1.0), f64::NEG_INFINITY);
+    }
 
     // percentiles pick the right positions.
     #[test]

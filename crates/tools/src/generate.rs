@@ -944,4 +944,35 @@ mod tests {
         // the limit.
         assert!(flagged * 100 <= honest.len());
     }
+
+    
+    // when a payment is flagged, every rule that fired on it points at attacks more often than at honest payments.
+    #[test]
+    fn every_rule_has_a_precision_of_at_least_half() {
+        // enough users and cases for stable rates.
+        let lines = generate(&Settings {
+            seed: 3,
+            users: 1_000,
+            attacks: 60,
+        });
+        // the whole file as text, the way the replay reads it.
+        let result = crate::replay::replay(dump(&lines).as_bytes()).unwrap();
+        // nothing is left out.
+        let options = crate::report::Options {
+            exclude: Vec::new(),
+        };
+        // check every rule.
+        for entry in crate::report::precision(&result.records, &options) {
+            // a rule that never took part in a flag has nothing to judge.
+            if let Some(share) = entry.precision() {
+                // at least half of its flagged payments must be attacks.
+                assert!(
+                    share >= 0.5,
+                    "{} has a precision of {:.0}%",
+                    entry.rule,
+                    share * 100.0
+                );
+            }
+        }
+    }
 }
