@@ -9,7 +9,7 @@ import { logout, sendVerdict } from "@/lib/engine";
 // reads and removes the session cookie.
 import { clearToken, getToken } from "@/lib/session";
 
-// runs when a Fraud or False alarm button is pressed, on the server only.
+// runs when a Fraud, False alarm or Unblock button is pressed, on the server only.
 export async function verdictAction(formData: FormData): Promise<void> {
   // no cookie means no login.
   const token = await getToken();
@@ -23,11 +23,11 @@ export async function verdictAction(formData: FormData): Promise<void> {
   const rawNote = formData.get("note");
   // the page the analyst was on, so the list stays where it was.
   const after = Number(formData.get("after") ?? 0);
-  // only a real case number and one of the two verdicts go on.
+  // only a real case number and one of the three verdicts go on.
   if (
     !Number.isSafeInteger(caseId) ||
     caseId <= 0 ||
-    (verdict !== "fraud" && verdict !== "false_alarm")
+    (verdict !== "fraud" && verdict !== "false_alarm" && verdict !== "unblock")
   ) {
     // nothing is sent to the engine.
     redirect("/cases?notice=invalid");

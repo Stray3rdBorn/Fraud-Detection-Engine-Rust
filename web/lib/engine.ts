@@ -127,7 +127,7 @@ export async function listCases(
 export async function sendVerdict(
   token: string,
   caseId: number,
-  verdict: "fraud" | "false_alarm",
+  verdict: "fraud" | "false_alarm" | "unblock",
   note: string | undefined,
 ): Promise<VerdictResult> {
   // ask the engine.
