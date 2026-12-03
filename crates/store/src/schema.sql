@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS cases_open_idx ON cases (case_id) WHERE status = 'ope
 CREATE TABLE IF NOT EXISTS verdicts (
     verdict_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     case_id    bigint NOT NULL UNIQUE REFERENCES cases (case_id),
-    verdict    text NOT NULL CHECK (verdict IN ('fraud', 'false_alarm')),
+    verdict    text NOT NULL CHECK (verdict IN ('fraud', 'false_alarm', 'unblock')),
     note       text,
     decided_at timestamptz NOT NULL DEFAULT now()
 );
@@ -59,3 +59,17 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 -- records who gave each verdict, a column added to the table above.
 ALTER TABLE verdicts ADD COLUMN IF NOT EXISTS analyst_id bigint REFERENCES analysts (analyst_id);
+
+
+-- the unblock answer was added later, a table made before it has the old check, so the check is replaced once.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'verdicts_verdict_check' AND pg_get_constraintdef(oid) LIKE '%unblock%'
+    ) THEN
+        ALTER TABLE verdicts DROP CONSTRAINT IF EXISTS verdicts_verdict_check;
+        ALTER TABLE verdicts ADD CONSTRAINT verdicts_verdict_check
+            CHECK (verdict IN ('fraud', 'false_alarm', 'unblock'));
+    END IF;
+END $$;

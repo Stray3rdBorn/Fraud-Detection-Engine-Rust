@@ -18,7 +18,7 @@ const MAX_PAGE: i64 = 100;
 // cases returned when no limit is given.
 const DEFAULT_PAGE: i64 = 50;
 
-// the two answers an analyst can give.
+// the three answers an analyst can give.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
@@ -26,6 +26,8 @@ pub enum Verdict {
     Fraud,
     // the engine was wrong, the transaction was fine.
     FalseAlarm,
+        // the block was a mistake, the blocks on the account, the device and the IP are lifted.
+    Unblock,
 }
 
 impl Verdict {
@@ -35,6 +37,7 @@ impl Verdict {
         match self {
             Verdict::Fraud => "fraud",
             Verdict::FalseAlarm => "false_alarm",
+            Verdict::Unblock => "unblock",
         }
     }
 }
@@ -131,6 +134,15 @@ async fn apply_verdict<S: Store>(
         Verdict::FalseAlarm => {
             // the end of the allowlist entry, the blocklist still wins over it.
             state.allowed_until = Some(now.saturating_add(config.verdict_allow_seconds));
+        }
+                // an unblock lifts the blocks on the account, the device and the IP.
+        Verdict::Unblock => {
+            // the account.
+            state.blocked_until = None;
+            // the device.
+            entities.device.blocked_until = None;
+            // the IP.
+            entities.ip.blocked_until = None;
         }
     }
     // save the records.
@@ -245,6 +257,56 @@ mod tests {
         let shared = decide(&app, &other).await.unwrap();
         // blocked as well.
         assert!(matches!(shared.outcome, Outcome::Block));
+    }
+
+        // an unblock verdict lifts the blocks that a fraud verdict set, and the same transaction is decided on its own again.
+    #[tokio::test]
+    async fn an_unblock_verdict_lifts_the_blocks() {
+        // a fresh app and one transaction.
+        let app = app();
+        // the transaction the case is about.
+        decide(&app, &event("e1")).await.unwrap();
+        // the analyst says fraud, so everything is blocked.
+        apply_verdict(&app, &target(), Verdict::Fraud, NOW)
+            .await
+            .unwrap();
+        // the account is blocked.
+        let blocked = decide(&app, &event("e2")).await.unwrap();
+        // check.
+        assert!(matches!(blocked.outcome, Outcome::Block));
+        // the analyst takes it back.
+        apply_verdict(&app, &target(), Verdict::Unblock, NOW)
+            .await
+            .unwrap();
+        // a day later, so the very new account rule of the test transactions is out of the way.
+        let mut later = event("e3");
+        // one day on.
+        later.timestamp += 86_400;
+        // the next transaction is not blocked and has no blocklist reason.
+        let freed = decide(&app, &later).await.unwrap();
+        // not blocked.
+        assert!(!matches!(freed.outcome, Outcome::Block));
+        // no blocklist line.
+        assert!(!freed.reasons.iter().any(|r| r.starts_with("blocklist")));
+        // a device shared with another account is free as well.
+        let mut other = event("e4");
+        // a different user on the same device and IP, a day later.
+        other.user_id = "u2".to_string();
+        // one day on.
+        other.timestamp += 86_400;
+        // decide.
+        let shared = decide(&app, &other).await.unwrap();
+        // not blocked.
+        assert!(!matches!(shared.outcome, Outcome::Block));
+    }
+
+    // the stored words of the three verdicts.
+    #[test]
+    fn every_verdict_has_its_stored_word() {
+        // the words the database check accepts.
+        assert_eq!(Verdict::Fraud.as_str(), "fraud");
+        assert_eq!(Verdict::FalseAlarm.as_str(), "false_alarm");
+        assert_eq!(Verdict::Unblock.as_str(), "unblock");
     }
 
     // a false alarm verdict lowers the score, and a later fraud verdict removes the entry.
