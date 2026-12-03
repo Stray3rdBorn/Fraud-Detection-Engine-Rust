@@ -7,7 +7,7 @@
   --accent: #0e0f10;
   --bad: #b3261e;
   --okay: #198019;
-  --warn: #9a6700;
+  --warn: #ffaa00;
 }
 * {
   box-sizing: border-box;
@@ -121,6 +121,9 @@ button.fraud {
   background: var(--bad);
 }
 button.false_alarm {
+  background: var(--warn);
+}
+button.unblock {
   background: var(--okay);
 }
 button.ghost {

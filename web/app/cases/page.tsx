@@ -149,7 +149,12 @@ export default async function CasesPage({
                 False alarm
               </button>
               {c.outcome === "block" && (
-                <button type="submit" name="verdict" value="unblock">
+                <button
+                  type="submit"
+                  name="verdict"
+                  value="unblock"
+                  className="unblock"
+                >
                   Unblock
                 </button>
               )}
